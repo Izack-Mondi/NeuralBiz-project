@@ -1,0 +1,8 @@
+{
+  "assetId": "asset-video-1",
+  "url": "http://localhost:3000/media/files/asset-video-1.mp4",
+  "kind": "VIDEO",
+  "mimeType": "video/mp4",
+  "size": 4,
+  "thumbnailUrl": "http://localhost:3000/media/files/asset-video-1.jpg"
+}

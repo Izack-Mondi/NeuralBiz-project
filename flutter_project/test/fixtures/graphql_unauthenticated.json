@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "message": "Please log in to continue.",
+      "extensions": {
+        "code": "UNAUTHENTICATED"
+      }
+    }
+  ]
+}

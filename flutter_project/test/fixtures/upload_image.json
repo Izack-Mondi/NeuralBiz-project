@@ -1,0 +1,7 @@
+{
+  "assetId": "asset-image-1",
+  "url": "http://localhost:3000/media/files/asset-image-1.jpg",
+  "kind": "IMAGE",
+  "mimeType": "image/jpeg",
+  "size": 4
+}

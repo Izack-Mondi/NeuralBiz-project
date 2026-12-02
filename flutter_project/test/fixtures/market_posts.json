@@ -1,0 +1,47 @@
+{
+  "data": {
+    "posts": {
+      "edges": [
+        {
+          "cursor": "market-cursor-1",
+          "node": {
+            "id": "post-1",
+            "type": "PRODUCT",
+            "title": "Fresh tomatoes",
+            "description": "Locally grown tomatoes",
+            "sector": "AGRICULTURE",
+            "category": "Produce",
+            "county": "Machakos",
+            "price": 150,
+            "priceUnit": "kg",
+            "quantityAvailable": "50",
+            "priceNegotiable": false,
+            "isBarterAvailable": false,
+            "status": "ACTIVE",
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "owner": {
+              "id": "user-1",
+              "name": "NeuralBiz Seller",
+              "fullName": "NeuralBiz Seller",
+              "avatar": null
+            },
+            "media": [
+              {
+                "id": "asset-1",
+                "kind": "IMAGE",
+                "url": "https://media.example/tomatoes.jpg",
+                "thumbnailUrl": null,
+                "hlsUrl": null,
+                "status": "READY"
+              }
+            ]
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "market-cursor-1"
+      }
+    }
+  }
+}
