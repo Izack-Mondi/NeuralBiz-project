@@ -1,11 +1,21 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:video_compress/video_compress.dart';
 
 import '../../data/api_client.dart';
+import '../../data/feed_controller.dart';
+import '../../data/market_repository.dart';
+import '../../models/listing.dart';
 import '../../widgets/media_picker.dart';
 
 class OfferServiceScreen extends StatefulWidget {
-  const OfferServiceScreen({super.key});
+  const OfferServiceScreen({super.key, this.existingListing});
+
+  final Listing? existingListing;
 
   @override
   State<OfferServiceScreen> createState() => _OfferServiceScreenState();
@@ -15,10 +25,9 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _serviceNameController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
-  final TextEditingController _locationController = TextEditingController();
+  final TextEditingController _experienceController = TextEditingController();
   final TextEditingController _availabilityController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _videoController = TextEditingController();
   final TextEditingController _customCategoryController =
       TextEditingController();
 
@@ -29,6 +38,63 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
   String _selectedVertical = 'AGRICULTURE';
   String _selectedCounty = 'Nairobi';
   bool _isSubmitting = false;
+  bool _isUploadingMedia = false;
+  bool _isCompressingVideo = false;
+  double _uploadProgress = 0;
+  String? _uploadLabel;
+  String? _uploadError;
+  String? _videoThumbnailPath;
+  CancelToken? _uploadCancelToken;
+
+  static const List<String> _kenyaCounties = [
+    'Baringo',
+    'Bomet',
+    'Bungoma',
+    'Busia',
+    'Elgeyo-Marakwet',
+    'Embu',
+    'Garissa',
+    'Homa Bay',
+    'Isiolo',
+    'Kajiado',
+    'Kakamega',
+    'Kericho',
+    'Kiambu',
+    'Kilifi',
+    'Kirinyaga',
+    'Kisii',
+    'Kisumu',
+    'Kitui',
+    'Kwale',
+    'Laikipia',
+    'Lamu',
+    'Machakos',
+    'Makueni',
+    'Mandera',
+    'Marsabit',
+    'Meru',
+    'Migori',
+    'Mombasa',
+    'Murang’a',
+    'Nairobi',
+    'Nakuru',
+    'Nandi',
+    'Narok',
+    'Nyamira',
+    'Nyandarua',
+    'Nyeri',
+    'Samburu',
+    'Siaya',
+    'Taita-Taveta',
+    'Tana River',
+    'Tharaka-Nithi',
+    'Trans Nzoia',
+    'Turkana',
+    'Uasin Gishu',
+    'Vihiga',
+    'Wajir',
+    'West Pokot',
+  ];
 
   final List<String> _serviceTypes = [
     'Veterinary Services',
@@ -47,13 +113,37 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final listing = widget.existingListing;
+    if (listing == null) return;
+    _serviceNameController.text = listing.title;
+    _descriptionController.text = listing.description;
+    _priceController.text = listing.price?.toString() ?? '';
+    _availabilityController.text = listing.quantityAvailable ?? '';
+    _experienceController.text = '0';
+    _selectedVertical = listing.sector.name.toUpperCase();
+    _selectedCounty = listing.county.isEmpty ? 'Nairobi' : listing.county;
+    if (_serviceTypes.contains(listing.category)) {
+      _selectedService = listing.category;
+    } else {
+      _selectedService = 'Other';
+      _showCustomCategory = true;
+      _customCategoryController.text = listing.category;
+    }
+  }
+
+  @override
   void dispose() {
+    _uploadCancelToken?.cancel('Service form closed');
+    if (_isCompressingVideo) {
+      unawaited(VideoCompress.cancelCompression());
+    }
     _serviceNameController.dispose();
     _priceController.dispose();
-    _locationController.dispose();
+    _experienceController.dispose();
     _availabilityController.dispose();
     _descriptionController.dispose();
-    _videoController.dispose();
     _customCategoryController.dispose();
     super.dispose();
   }
@@ -66,86 +156,186 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
 
     final name = _serviceNameController.text.trim();
     final price = _priceController.text.trim();
-    final location = _locationController.text.trim();
-    final availability = _availabilityController.text.trim();
+    final yearsExperience = int.tryParse(_experienceController.text.trim());
     final description = _descriptionController.text.trim();
-    final videoLink = _videoController.text.trim();
     final bool isOtherCategory = _selectedService == 'Other';
-    final String customSpecialization = isOtherCategory
+    final String categoryValue = isOtherCategory
         ? _customCategoryController.text.trim()
-        : '';
-    final String categoryValue = isOtherCategory ? 'Other' : _selectedService;
+        : _selectedService;
+    if (yearsExperience == null || yearsExperience < 0) return;
 
-    setState(() => _isSubmitting = true);
+    late final Listing publishedListing;
+    final cancelToken = CancelToken();
+    _uploadCancelToken = cancelToken;
+    setState(() {
+      _isSubmitting = true;
+      _uploadProgress = 0;
+      _uploadError = null;
+      _uploadLabel = null;
+    });
     try {
       final apiClient = context.read<ApiClient>();
-      String? assetId;
-      if (_videoFilePath != null) {
-        final uploaded = await apiClient.uploadMedia(
-          path: _videoFilePath!,
-          kind: 'VIDEO',
-        );
-        assetId = uploaded['assetId'] as String;
+      final uploadedAssetIds = <String>[];
+      String? preparedVideoPath;
+      if (_videoFilePath case final videoPath?) {
+        setState(() {
+          _isCompressingVideo = true;
+          _uploadLabel = 'Compressing video...';
+        });
+        try {
+          preparedVideoPath = await MediaPicker.compressVideoForUpload(
+            videoPath,
+          );
+        } finally {
+          if (mounted) setState(() => _isCompressingVideo = false);
+        }
+        if (!mounted) return;
       }
-      await apiClient.createServiceOffering(
-        title: name,
-        category: categoryValue,
-        vertical: _selectedVertical,
-        county: _selectedCounty,
-        description: description.isEmpty ? null : description,
-        priceUnit: '/session',
-        startingPrice: double.tryParse(price),
-        demoAssetId: assetId,
+
+      if (_imageFilePath case final imagePath?) {
+        setState(() {
+          _isUploadingMedia = true;
+          _uploadProgress = 0;
+          _uploadLabel = 'Uploading service photo';
+        });
+        final uploaded = await apiClient.uploadMedia(
+          path: imagePath,
+          kind: 'IMAGE',
+          cancelToken: cancelToken,
+          onSendProgress: (sent, total) {
+            if (mounted && total > 0) {
+              setState(() => _uploadProgress = sent / total);
+            }
+          },
+        );
+        if (mounted) setState(() => _isUploadingMedia = false);
+        final assetId = uploaded['assetId']?.toString();
+        if (assetId == null || assetId.isEmpty) {
+          throw const ApiException(
+            'The media service did not return an asset ID for the service image.',
+          );
+        }
+        uploadedAssetIds.add(assetId);
+      }
+
+      String? uploadedVideoAssetId;
+      if (preparedVideoPath case final videoPath?) {
+        setState(() {
+          _isUploadingMedia = true;
+          _uploadProgress = 0;
+          _uploadLabel = 'Uploading service video';
+        });
+        final uploaded = await apiClient.uploadMedia(
+          path: videoPath,
+          kind: 'VIDEO',
+          cancelToken: cancelToken,
+          onSendProgress: (sent, total) {
+            if (mounted && total > 0) {
+              setState(() => _uploadProgress = sent / total);
+            }
+          },
+        );
+        if (mounted) setState(() => _isUploadingMedia = false);
+        uploadedVideoAssetId = uploaded['assetId']?.toString();
+        if (uploadedVideoAssetId == null || uploadedVideoAssetId.isEmpty) {
+          throw const ApiException(
+            'The media service did not return an asset ID for the service video.',
+            code: 'INVALID_RESPONSE',
+          );
+        }
+      }
+
+      final existing = widget.existingListing;
+      if (existing != null) {
+        uploadedAssetIds.insertAll(
+          0,
+          existing.mediaAssetIds.where(
+            (assetId) => assetId != existing.videoAssetId,
+          ),
+        );
+        if (uploadedVideoAssetId == null) {
+          throw const ApiException(
+            'Select a replacement video to retry this service.',
+          );
+        }
+        uploadedAssetIds.add(uploadedVideoAssetId);
+        final updated = await apiClient.updateMarketPost(
+          id: existing.id,
+          mediaAssetIds: uploadedAssetIds,
+        );
+        if (!mounted) return;
+        publishedListing = updated.toListing();
+      } else {
+        if (uploadedVideoAssetId != null) {
+          uploadedAssetIds.add(uploadedVideoAssetId);
+        }
+        final created = await apiClient.createMarketPost(
+          type: 'SERVICE',
+          sector: _selectedVertical,
+          category: categoryValue,
+          title: name,
+          description: description,
+          price: double.tryParse(price),
+          priceNegotiable: price.isEmpty,
+          quantityAvailable: _availabilityController.text.trim().isEmpty
+              ? null
+              : _availabilityController.text.trim(),
+          availability: _availabilityController.text.trim(),
+          yearsExperience: yearsExperience,
+          county: _selectedCounty,
+          mediaAssetIds: uploadedAssetIds,
+        );
+        if (!mounted) return;
+        publishedListing = created.toListing();
+      }
+      context.read<MarketRepository>().insert(
+        publishedListing,
+        filter: ListingFilter(
+          type: ListingType.service,
+          sector: publishedListing.sector,
+        ),
       );
+      await Future.wait([
+        context.read<FeedController>().refreshFeed(),
+        context.read<BusinessFeedController>().refreshFeed(),
+        context.read<AgricultureFeedController>().refreshFeed(),
+      ]);
+      if (!mounted) return;
     } catch (error) {
       if (mounted) {
+        setState(() {
+          _uploadError = error.toString();
+          _isUploadingMedia = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not publish service: $error')),
         );
       }
       return;
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      _uploadCancelToken = null;
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _isUploadingMedia = false;
+          _isCompressingVideo = false;
+        });
+      }
     }
 
-    final serviceListing = {
-      'name': name,
-      'seller': 'Service Provider',
-      'location': location.isEmpty ? 'Kenya' : location,
-      'price': price.isEmpty ? 'Price negotiable' : 'KSh $price',
-      'unit': '/session',
-      'available': availability.isEmpty ? 'Available on request' : availability,
-      'rating': 4.8,
-      'reviews': 15,
-      'category': 'SERVICE',
-      'icon': Icons.handyman_outlined,
-      'type': 'service',
-      'description': description.isEmpty
-          ? 'I offer professional support in this area and can deliver trusted, practical solutions for clients.'
-          : description,
-      'imagePath': _imageFilePath,
-      'videoLink': videoLink.isEmpty ? 'No video uploaded yet' : videoLink,
-      'videoFilePath': _videoFilePath,
-      'serviceCategory': categoryValue,
-      'customSpecialization': customSpecialization,
-      'displayCategory': customSpecialization.isNotEmpty
-          ? customSpecialization
-          : categoryValue,
-      'rate': price.isEmpty ? 'Price negotiable' : 'KSh $price',
-      'availabilityText': availability.isEmpty
-          ? 'Available on request'
-          : availability,
-    };
-
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Service published successfully.'),
+      SnackBar(
+        content: Text(
+          widget.existingListing == null
+              ? 'Service published. Video processing will appear in Market > Services.'
+              : 'Service video re-uploaded. Processing will update in Market > Services.',
+        ),
         backgroundColor: Color(0xFF22C55E),
         behavior: SnackBarBehavior.floating,
       ),
     );
 
-    Navigator.pop(context, serviceListing);
+    Navigator.pop(context, publishedListing);
   }
 
   @override
@@ -203,6 +393,55 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
                 _buildImageTile(),
                 const SizedBox(height: 16),
                 _buildVideoTile(),
+                if (_isUploadingMedia || _isCompressingVideo) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: _isCompressingVideo ? null : _uploadProgress,
+                    color: const Color(0xFF22C55E),
+                    backgroundColor: const Color(0xFF182131),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _isCompressingVideo
+                              ? 'Compressing video...'
+                              : '${_uploadLabel ?? 'Uploading media'} ${(_uploadProgress * 100).round()}%',
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                      if (_isUploadingMedia)
+                        TextButton(
+                          onPressed: () =>
+                              _uploadCancelToken?.cancel('Cancelled by user'),
+                          child: const Text('Cancel'),
+                        ),
+                    ],
+                  ),
+                ],
+                if (_uploadError != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _uploadError!,
+                          style: const TextStyle(
+                            color: Color(0xFFEF7777),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _isSubmitting ? null : _submitService,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 22),
                 _buildLabel('Service title'),
                 const SizedBox(height: 8),
@@ -277,14 +516,7 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
                 const SizedBox(height: 8),
                 _buildDropdown(
                   value: _selectedCounty,
-                  items: const [
-                    'Nairobi',
-                    'Kiambu',
-                    'Nakuru',
-                    'Mombasa',
-                    'Kisumu',
-                    'Uasin Gishu',
-                  ],
+                  items: _kenyaCounties,
                   onChanged: (value) {
                     if (value != null) setState(() => _selectedCounty = value);
                   },
@@ -312,12 +544,19 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildLabel('Location'),
+                          _buildLabel('Years of experience'),
                           const SizedBox(height: 8),
                           _buildTextField(
-                            controller: _locationController,
-                            hintText: 'Nairobi',
-                            icon: Icons.location_on_outlined,
+                            controller: _experienceController,
+                            hintText: 'e.g. 5',
+                            icon: Icons.workspace_premium_outlined,
+                            keyboardType: TextInputType.number,
+                            validator: (value) {
+                              final years = int.tryParse(value?.trim() ?? '');
+                              return years == null || years < 0
+                                  ? 'Enter valid years'
+                                  : null;
+                            },
                           ),
                         ],
                       ),
@@ -363,19 +602,12 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                _buildLabel('Video link or upload note (optional)'),
-                const SizedBox(height: 8),
-                _buildTextField(
-                  controller: _videoController,
-                  hintText: 'Paste a YouTube URL or describe the video file you’ll share',
-                  icon: Icons.video_library_outlined,
-                ),
                 const SizedBox(height: 28),
                 SizedBox(
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: _submitService,
+                    onPressed: _isSubmitting ? null : _submitService,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF22C55E),
                       foregroundColor: Colors.black,
@@ -385,7 +617,9 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
                       ),
                     ),
                     child: Text(
-                      _isSubmitting ? 'Publishing...' : 'Publish service',
+                      _isSubmitting
+                          ? 'Uploading and publishing...'
+                          : 'Publish service',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -406,13 +640,13 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
       onTap: () async {
         try {
           final path = await MediaPicker.pickImage();
-          if (path != null) {
+          if (path != null && mounted) {
             setState(() {
               _imageFilePath = path;
             });
           }
-        } catch (e) {
-          // ignore
+        } catch (error) {
+          _showMediaError(error);
         }
       },
       child: Container(
@@ -477,12 +711,17 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
         try {
           final path = await MediaPicker.pickVideo();
           if (path != null) {
+            final thumbnailPath =
+                await MediaPicker.generateAndCacheVideoThumbnail(path);
+            if (!mounted) return;
             setState(() {
               _videoFilePath = path;
+              _videoThumbnailPath = thumbnailPath;
+              _uploadError = null;
             });
           }
-        } catch (e) {
-          // ignore
+        } catch (error) {
+          _showMediaError(error);
         }
       },
       child: Container(
@@ -504,13 +743,14 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
                 color: const Color(0xFF22C55E).withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(
-                _videoFilePath == null
-                    ? Icons.videocam_outlined
-                    : Icons.video_file,
-                color: const Color(0xFF22C55E),
-                size: 26,
-              ),
+              clipBehavior: Clip.antiAlias,
+              child: _videoThumbnailPath == null
+                  ? const Icon(
+                      Icons.videocam_outlined,
+                      color: Color(0xFF22C55E),
+                      size: 26,
+                    )
+                  : Image.file(File(_videoThumbnailPath!), fit: BoxFit.cover),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -541,6 +781,11 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
         ),
       ),
     );
+  }
+
+  void _showMediaError(Object error) {
+    if (!mounted) return;
+    unawaited(MediaPicker.showPickerError(context, error));
   }
 
   Widget _buildLabel(String label) {

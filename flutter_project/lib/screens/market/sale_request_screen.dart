@@ -299,8 +299,10 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
               _referenceImagePath = path;
             });
           }
-        } catch (e) {
-          // ignore errors for now
+        } catch (error) {
+          if (mounted) {
+            await MediaPicker.showPickerError(context, error);
+          }
         }
       },
       child: Container(

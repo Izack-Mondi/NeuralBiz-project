@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/app_config.dart';
 import '../models/listing.dart';
+import 'media_upload_policy.dart';
 
 class AppException implements Exception {
   const AppException(
@@ -28,10 +30,9 @@ class AppException implements Exception {
       'UNAUTHENTICATED' => 'Please sign in again to continue.',
       'FORBIDDEN' => 'You do not have permission to view this content.',
       'TIMEOUT' => 'The server is waking up. Please try again shortly.',
-      'NETWORK_ERROR' =>
-        'We could not reach NeuralBiz. Check your internet connection and retry.',
-      'INTERNAL' || 'HTTP_500' =>
-        'The server had a problem loading this. Please try again.',
+      'NETWORK_ERROR' => 'We could not reach NeuralBiz. Check your internet connection and retry.',
+      'INTERNAL' ||
+      'HTTP_500' => 'The server had a problem loading this. Please try again.',
       _ => message,
     };
   }
@@ -573,14 +574,16 @@ class AuthPayload {
 }
 
 class ApiClient {
-  ApiClient({http.Client? client, this._accessToken})
-    : _client = client ?? http.Client();
+  ApiClient({http.Client? client, Dio? mediaDio, this._accessToken})
+    : _client = client ?? http.Client(),
+      _mediaDio = mediaDio ?? Dio();
 
   // --- REAL BACKEND CALL (disabled for offline UI development) ---
   static Uri get endpoint => Uri.parse(AppConfig.graphqlEndpoint);
   // --- END REAL BACKEND CALL ---
 
   final http.Client _client;
+  final Dio _mediaDio;
   String? _accessToken;
   Future<void>? _warmUpFuture;
 
@@ -1366,56 +1369,146 @@ class ApiClient {
   Future<Map<String, dynamic>> uploadMedia({
     required String path,
     required String kind,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     if (_accessToken == null) {
-      throw const ApiException('Please log in to upload media.');
+      throw const ApiException(
+        'Please log in to upload media.',
+        code: 'UNAUTHENTICATED',
+      );
     }
     final file = File(path);
     if (!await file.exists()) {
-      throw const ApiException('The selected media file no longer exists.');
+      throw const ApiException(
+        'The selected media file no longer exists.',
+        code: 'BAD_USER_INPUT',
+      );
     }
-    if (await file.length() == 0) {
-      throw const ApiException('The selected media file is empty.');
+    final size = await file.length();
+    if (size == 0) {
+      throw const ApiException(
+        'The selected media file is empty.',
+        code: 'BAD_USER_INPUT',
+      );
     }
-    final request =
-        http.MultipartRequest(
-            'POST',
-            AppConfig.graphqlUrl.resolve('/media/upload'),
-          )
-          ..headers['Authorization'] = 'Bearer $_accessToken'
-          ..fields['kind'] = kind
-          ..files.add(await http.MultipartFile.fromPath('file', path));
-    final response = await request.send().timeout(const Duration(minutes: 2));
-    final responseText = await response.stream.bytesToString();
+    final normalizedKind = kind.toUpperCase();
+    final int maxBytes;
+    try {
+      maxBytes = MediaUploadPolicy.maxBytesForKind(normalizedKind);
+    } on ArgumentError {
+      throw ApiException(
+        'Unsupported media type: $kind.',
+        code: 'BAD_USER_INPUT',
+      );
+    }
+    if (size > maxBytes) {
+      final limit = normalizedKind == 'IMAGE' ? '5 MB' : '100 MB';
+      throw ApiException(
+        '$normalizedKind files must be no larger than $limit.',
+        code: 'MEDIA_TOO_LARGE',
+        statusCode: 413,
+      );
+    }
+
+    final timeout = MediaUploadPolicy.timeoutForBytes(size);
+    final response = await _uploadMediaRequest(
+      path: path,
+      kind: normalizedKind,
+      timeout: timeout,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+    );
     Object? decodedBody;
     try {
-      decodedBody = jsonDecode(responseText);
+      decodedBody = response.data is String
+          ? jsonDecode(response.data as String)
+          : response.data;
     } on FormatException {
       decodedBody = null;
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
+    final statusCode = response.statusCode ?? 0;
+    if (statusCode < 200 || statusCode >= 300) {
       final message = decodedBody is Map<String, dynamic>
           ? decodedBody['message']?.toString()
           : null;
       throw ApiException(
-        message ??
-            (responseText.trim().isNotEmpty
-                ? responseText.trim()
-                : 'Media upload failed (${response.statusCode}).'),
+        message ?? 'Media upload failed (HTTP $statusCode).',
+        code: 'HTTP_$statusCode',
+        statusCode: statusCode,
       );
     }
     if (decodedBody is! Map<String, dynamic>) {
       throw const ApiException(
         'The media service returned an invalid response.',
+        code: 'INVALID_RESPONSE',
       );
     }
     if (decodedBody['assetId'] is! String ||
         (decodedBody['assetId'] as String).isEmpty) {
       throw const ApiException(
         'The media service did not return an asset ID.',
+        code: 'INVALID_RESPONSE',
       );
     }
-    return decodedBody;
+    return Map<String, dynamic>.from(decodedBody);
+  }
+
+  Future<Response<dynamic>> _uploadMediaRequest({
+    required String path,
+    required String kind,
+    required Duration timeout,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    try {
+      return await _mediaDio.postUri<dynamic>(
+        AppConfig.graphqlUrl.resolve('/media/upload'),
+        data: FormData.fromMap({
+          'kind': kind,
+          'file': await MultipartFile.fromFile(path),
+        }),
+        options: Options(
+          headers: {'Authorization': 'Bearer $_accessToken'},
+          connectTimeout: const Duration(seconds: 30),
+          sendTimeout: timeout,
+          receiveTimeout: timeout,
+          validateStatus: (status) => status != null,
+        ),
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+      );
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) {
+        throw const ApiException('Upload canceled.', code: 'UPLOAD_CANCELLED');
+      }
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        throw const ApiException(
+          'The upload timed out. Check your connection and retry.',
+          code: 'TIMEOUT',
+          retryable: true,
+        );
+      }
+      if (error.type == DioExceptionType.connectionError ||
+          error.error is SocketException) {
+        throw const ApiException(
+          'Could not reach NeuralBiz. Check your internet connection and retry.',
+          code: 'NETWORK_ERROR',
+          retryable: true,
+        );
+      }
+      throw ApiException(
+        error.message ?? 'Media upload failed.',
+        code: 'UPLOAD_FAILED',
+      );
+    } on FileSystemException {
+      throw const ApiException(
+        'The selected media file is no longer available.',
+        code: 'BAD_USER_INPUT',
+      );
+    }
   }
 
   Future<MarketConnection> getMarketPosts({
@@ -1639,10 +1732,12 @@ class ApiClient {
       final firstError = errors.first;
       final errorMap = firstError is Map<String, dynamic> ? firstError : null;
       final extensions = errorMap?['extensions'];
-      final extensionMap =
-          extensions is Map<String, dynamic> ? extensions : null;
+      final extensionMap = extensions is Map<String, dynamic>
+          ? extensions
+          : null;
       final statusCode = response.statusCode;
-      final code = extensionMap?['code']?.toString() ??
+      final code =
+          extensionMap?['code']?.toString() ??
           (_isSuccessfulStatus(statusCode)
               ? 'GRAPHQL_ERROR'
               : 'HTTP_$statusCode');
@@ -1753,11 +1848,7 @@ class ApiClient {
   bool _isRetryableStatus(int statusCode) =>
       statusCode == 502 || statusCode == 503 || statusCode == 504;
 
-  ApiException _httpException(
-    int statusCode, {
-    String? message,
-    String? code,
-  }) {
+  ApiException _httpException(int statusCode, {String? message, String? code}) {
     final retryable = _isRetryableStatus(statusCode);
     return ApiException(
       message ?? 'The server returned HTTP $statusCode.',
