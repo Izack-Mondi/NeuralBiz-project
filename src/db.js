@@ -103,6 +103,106 @@ const MIGRATIONS = [
   CREATE INDEX idx_posts_feed ON posts(created_at DESC, id DESC);
   CREATE INDEX idx_posts_type ON posts(type, created_at DESC);
   `,
+
+  // 3: unified marketplace posts and uploaded media
+  `
+  CREATE TABLE media_assets (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('IMAGE', 'VIDEO')),
+    original_url TEXT NOT NULL,
+    thumbnail_url TEXT,
+    hls_url TEXT,
+    status TEXT NOT NULL DEFAULT 'READY',
+    duration_seconds REAL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_media_owner ON media_assets(owner_id);
+
+  CREATE TABLE market_posts (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL CHECK (type IN ('PRODUCT', 'SERVICE', 'SALE_REQUEST')),
+    title TEXT NOT NULL,
+    description TEXT,
+    sector TEXT NOT NULL CHECK (sector IN ('AGRICULTURE', 'BUSINESS')),
+    category TEXT NOT NULL,
+    county TEXT NOT NULL,
+    price REAL,
+    is_barter_available INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_market_posts_feed ON market_posts(status, type, created_at DESC, id DESC);
+
+  CREATE TABLE post_media (
+    post_id TEXT NOT NULL REFERENCES market_posts(id) ON DELETE CASCADE,
+    media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+    display_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (post_id, media_asset_id)
+  );
+  `,
+
+  // 4: listings, reports, and analytics
+  `
+  CREATE TABLE listings (
+    id                  TEXT PRIMARY KEY,
+    type                TEXT NOT NULL CHECK (type IN ('PRODUCT', 'SERVICE')),
+    sector              TEXT NOT NULL CHECK (sector IN ('AGRICULTURE', 'BUSINESS')),
+    category            TEXT NOT NULL,
+    title               TEXT NOT NULL,
+    description         TEXT NOT NULL,
+    price               REAL,
+    price_negotiable    INTEGER NOT NULL DEFAULT 0,
+    price_unit          TEXT,
+    quantity_available  TEXT,
+    county              TEXT NOT NULL,
+    location            TEXT NOT NULL,
+    image_urls          TEXT NOT NULL DEFAULT '[]',
+    video_url           TEXT,
+    status              TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'HIDDEN', 'ARCHIVED')),
+    owner_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    report_count        INTEGER NOT NULL DEFAULT 0,
+    created_at          INTEGER NOT NULL,
+    updated_at          INTEGER NOT NULL
+  );
+  CREATE INDEX idx_listings_feed ON listings(status, type, sector, county, created_at DESC, id DESC);
+
+  CREATE TABLE reports (
+    id          TEXT PRIMARY KEY,
+    listing_id  TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+    reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reason      TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX idx_reports_listing ON reports(listing_id, created_at DESC);
+
+  CREATE TABLE analytics_events (
+    id          TEXT PRIMARY KEY,
+    event_name  TEXT NOT NULL,
+    entity_id   TEXT,
+    user_id     TEXT REFERENCES users(id) ON DELETE SET NULL,
+    payload     TEXT NOT NULL DEFAULT '{}',
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX idx_analytics_events_name ON analytics_events(event_name, created_at DESC);
+  `,
+
+  // 5: expanded posts and structured service offerings
+  `
+  ALTER TABLE market_posts ADD COLUMN price_unit TEXT;
+  ALTER TABLE market_posts ADD COLUMN quantity_available TEXT;
+  ALTER TABLE market_posts ADD COLUMN price_negotiable INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE market_posts ADD COLUMN availability TEXT;
+  ALTER TABLE market_posts ADD COLUMN years_experience INTEGER;
+
+  ALTER TABLE services ADD COLUMN vertical TEXT NOT NULL DEFAULT 'BUSINESS';
+  ALTER TABLE services ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE services ADD COLUMN years_experience INTEGER;
+  ALTER TABLE services ADD COLUMN price_unit TEXT;
+  ALTER TABLE services ADD COLUMN demo_asset_id TEXT REFERENCES media_assets(id);
+  `,
 ];
 
 function openDatabase(dbPath) {
