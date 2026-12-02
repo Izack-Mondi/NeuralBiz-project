@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+
+import '../../models/listing.dart';
 
 import '../../core/theme/neuralbiz_colors.dart';
 import '../../data/api_client.dart';
@@ -35,11 +38,16 @@ class _HomeFeedScreenState extends State<HomeFeedScreen>
   Timer? _searchDebounce;
   String _search = '';
 
+  void _onAppTabChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this)
       ..addListener(_onTabChanged);
+    AppShell.selectedIndex.addListener(_onAppTabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadController(_controllerForIndex(_tabController.index));
       final opportunities = context.read<OpportunityController>();
@@ -51,6 +59,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen>
 
   @override
   void dispose() {
+    AppShell.selectedIndex.removeListener(_onAppTabChanged);
     _searchDebounce?.cancel();
     _searchController.dispose();
     _tabController
@@ -110,7 +119,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen>
               padding: const EdgeInsets.only(left: 20),
               child: HomeCategorySelector(
                 controller: _tabController,
-                onSelected: (index) => _loadController(_controllerForIndex(index)),
+                onSelected: (index) =>
+                    _loadController(_controllerForIndex(index)),
               ),
             ),
             const SizedBox(height: 8),
@@ -122,16 +132,19 @@ class _HomeFeedScreenState extends State<HomeFeedScreen>
                     controller: context.read<FeedController>(),
                     search: _search,
                     showOpportunities: true,
+                    isVisible: AppShell.selectedIndex.value == 0,
                     onProductTap: _openProduct,
                   ),
                   _FeedTab(
                     controller: context.read<BusinessFeedController>(),
                     search: _search,
+                    isVisible: AppShell.selectedIndex.value == 0,
                     onProductTap: _openProduct,
                   ),
                   _FeedTab(
                     controller: context.read<AgricultureFeedController>(),
                     search: _search,
+                    isVisible: AppShell.selectedIndex.value == 0,
                     onProductTap: _openProduct,
                   ),
                 ],
@@ -146,28 +159,55 @@ class _HomeFeedScreenState extends State<HomeFeedScreen>
   void _openProduct(FeedPost post) {
     final product = post.product;
     final service = post.service;
+    final media = post.media;
     if (product == null && service == null) return;
 
-    final data = <String, dynamic>{
-      'id': product?.id ?? service?.id ?? post.id,
-      'listingId': product?.id ?? service?.id ?? post.id,
-      'name': product?.name ?? service?.name ?? 'Listing',
-      'seller': post.author.fullName,
-      'sellerId': post.author.id,
-      'location': product?.location ?? service?.location ?? post.author.location,
-      'description': product?.description ?? service?.description,
-      'price': product?.price.toString() ?? service?.price ?? 'Contact seller',
-      'category': product?.category ?? service?.category ?? 'GENERAL',
-      'type': service == null ? 'product' : 'service',
-      'mediaUrl': post.mediaUrl,
-      'thumbnailUrl': post.thumbnailUrl,
-    };
+    final listing = Listing(
+      id: product?.id ?? service?.id ?? post.id,
+      type: service == null ? ListingType.product : ListingType.service,
+      sector: post.vertical == 'AGRICULTURE'
+          ? Sector.agriculture
+          : Sector.business,
+      category: product?.category ?? service?.category ?? 'GENERAL',
+      title: product?.name ?? service?.name ?? 'Listing',
+      description: product?.description ?? service?.description ?? '',
+      price: product?.price ?? double.tryParse(service?.price ?? ''),
+      priceNegotiable: false,
+      priceUnit: null,
+      quantityAvailable: null,
+      county: product?.location ?? service?.location ?? '',
+      location:
+          product?.location ?? service?.location ?? post.author.location ?? '',
+      imageUrls: post.isVideo || post.mediaUrl == null
+          ? const []
+          : [post.mediaUrl!],
+      videoUrl: post.isVideo
+          ? (media == null
+                ? post.mediaUrl
+                : media['hlsUrl'] as String? ?? post.mediaUrl)
+          : null,
+      status: ListingStatus.active,
+      owner: ListingOwner(
+        id: post.author.id,
+        displayName: post.author.fullName,
+      ),
+      createdAt: post.createdAt,
+      updatedAt: post.updatedAt,
+      videoStatus: media == null ? null : media['status'] as String?,
+      videoThumbnailUrl: post.thumbnailUrl,
+      videoAssetId: post.isVideo && media != null
+          ? media['id'] as String?
+          : null,
+      mediaAssetIds: media != null && media['id'] is String
+          ? [media['id'] as String]
+          : const [],
+    );
 
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => service == null
-            ? ProductDetailsScreen(product: data)
-            : ServiceDetailsScreen(service: data),
+            ? ProductDetailsScreen(listing: listing)
+            : ServiceDetailsScreen(listing: listing),
       ),
     );
   }
@@ -184,20 +224,47 @@ class _FeedTab extends StatefulWidget {
     required this.controller,
     required this.search,
     required this.onProductTap,
+    required this.isVisible,
     this.showOpportunities = false,
   });
 
   final FeedController controller;
   final String search;
   final bool showOpportunities;
+  final bool isVisible;
   final ValueChanged<FeedPost> onProductTap;
 
   @override
   State<_FeedTab> createState() => _FeedTabState();
 }
 
-class _FeedTabState extends State<_FeedTab>
-    with AutomaticKeepAliveClientMixin {
+class _FeedTabState extends State<_FeedTab> with AutomaticKeepAliveClientMixin {
+  late final ScrollController _scrollController;
+  bool _isScrolling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController = ScrollController()..addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 600 &&
+        widget.controller.hasNextPage &&
+        !widget.controller.isLoadingMore) {
+      widget.controller.loadMoreFeed();
+    }
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -209,70 +276,191 @@ class _FeedTabState extends State<_FeedTab>
       builder: (context, _) {
         final posts = _filterPosts(widget.controller.posts, widget.search);
         if (widget.controller.isLoading && posts.isEmpty) {
+          if (widget.controller.isWarmingUp) {
+            return const NeuralBizServerWakingState();
+          }
           return const Center(child: NeuralBizLoading());
         }
         if (widget.controller.hasError && posts.isEmpty) {
           return NeuralBizErrorState(
             title: 'Feed unavailable',
             message: widget.controller.errorMessage ?? 'Failed to load feed.',
+            technicalCode: widget.controller.errorCode,
             onRetry: widget.controller.loadInitialFeed,
           );
         }
         final opportunities = widget.showOpportunities
             ? context.watch<OpportunityController>()
             : null;
-        final insights = opportunities?.insights ?? const <OpportunityInsight>[];
+        final insights =
+            opportunities?.insights ?? const <OpportunityInsight>[];
 
-        return RefreshIndicator(
-          color: NeuralBizColors.brandPrimary,
-          backgroundColor: NeuralBizColors.backgroundSurface,
-          onRefresh: widget.controller.refreshFeed,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-            children: [
-              if (posts.isEmpty && insights.isEmpty)
-                const SizedBox(
-                  height: 300,
-                  child: NeuralBizEmptyState(
-                    title: 'Your feed is getting ready',
-                    message: 'Explore the market and connect with businesses.',
-                  ),
-                ),
-              for (final edge in posts) ...[
-                _buildPost(edge.node),
-                const SizedBox(height: 14),
-              ],
-              if (widget.showOpportunities) ...[
-                _buildOpportunityHeading(),
-                const SizedBox(height: 10),
-                if (insights.isEmpty)
-                  const OpportunityCard.mock()
-                else
-                  for (final insight in insights.take(3)) ...[
-                    OpportunityCard.fromInsight(
-                      insight: insight,
-                      onTap: () => AppShell.selectedIndex.value = 3,
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            final scrolling =
+                notification is ScrollStartNotification ||
+                (notification is UserScrollNotification &&
+                    notification.direction != ScrollDirection.idle);
+            final stopped =
+                notification is ScrollEndNotification ||
+                (notification is UserScrollNotification &&
+                    notification.direction == ScrollDirection.idle);
+            if (scrolling && !_isScrolling) {
+              setState(() => _isScrolling = true);
+            } else if (stopped && _isScrolling) {
+              setState(() => _isScrolling = false);
+            }
+            return false;
+          },
+          child: RefreshIndicator(
+            color: NeuralBizColors.brandPrimary,
+            backgroundColor: NeuralBizColors.backgroundSurface,
+            onRefresh: widget.controller.refreshFeed,
+            child: ListView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: [
+                if (posts.isEmpty && insights.isEmpty)
+                  const SizedBox(
+                    height: 300,
+                    child: NeuralBizEmptyState(
+                      title: 'Your feed is getting ready',
+                      message:
+                          'Explore the market and connect with businesses.',
                     ),
-                    const SizedBox(height: 12),
-                  ],
+                  ),
+                for (final edge in posts) ...[
+                  _buildPost(edge.node),
+                  const SizedBox(height: 14),
+                ],
+                if (widget.showOpportunities) ...[
+                  _buildOpportunityHeading(),
+                  const SizedBox(height: 10),
+                  if (insights.isEmpty && opportunities?.error != null)
+                    _buildUnavailableOpportunity(opportunities!)
+                  else if (insights.isEmpty &&
+                      (opportunities?.isLoading ?? false))
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 22),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          NeuralBizLoading(size: 22, strokeWidth: 2),
+                          SizedBox(width: 10),
+                          Text(
+                            'Finding opportunities...',
+                            style: TextStyle(
+                              color: NeuralBizColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (insights.isEmpty)
+                    const OpportunityCard.mock()
+                  else
+                    for (final insight in insights.take(3)) ...[
+                      OpportunityCard.fromInsight(
+                        insight: insight,
+                        onTap: () => AppShell.selectedIndex.value = 3,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                ],
+                if (widget.controller.isLoadingMore)
+                  const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                if (widget.controller.hasError && posts.isNotEmpty)
+                  Column(
+                    children: [
+                      Text(
+                        widget.controller.errorMessage ??
+                            'Could not refresh the feed.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: NeuralBizColors.textSecondary,
+                        ),
+                      ),
+                      if (widget.controller.errorCode case final code?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            code,
+                            style: const TextStyle(
+                              color: NeuralBizColors.textMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      TextButton(
+                        onPressed: widget.controller.refreshFeed,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
               ],
-              if (widget.controller.isLoadingMore)
-                const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-            ],
+            ),
           ),
         );
       },
     );
   }
 
+  Widget _buildUnavailableOpportunity(OpportunityController controller) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: NeuralBizColors.backgroundSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: NeuralBizColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Opportunity insights unavailable',
+            style: TextStyle(
+              color: NeuralBizColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            controller.errorMessage ??
+                'We could not load opportunity insights.',
+            style: const TextStyle(color: NeuralBizColors.textSecondary),
+          ),
+          if (controller.errorCode case final code?) ...[
+            const SizedBox(height: 5),
+            Text(
+              code,
+              style: const TextStyle(
+                color: NeuralBizColors.textMuted,
+                fontSize: 11,
+              ),
+            ),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: controller.refresh,
+              child: const Text('Retry'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPost(FeedPost post) {
-    if (post.type == 'SERVICE' && post.service != null) {
+    if (post.type.toUpperCase() == 'SERVICE' && post.service != null) {
       return ServiceFeedCard(
         post: post,
         onLike: _notConnected,
@@ -281,6 +469,7 @@ class _FeedTabState extends State<_FeedTab>
         onSave: _notConnected,
         onViewService: () => widget.onProductTap(post),
         onContactProvider: () => widget.onProductTap(post),
+        isActive: widget.isVisible && !_isScrolling,
       );
     }
     return FeedPostCard(
@@ -290,6 +479,7 @@ class _FeedTabState extends State<_FeedTab>
       onShare: _notConnected,
       onSave: _notConnected,
       onProductTap: () => widget.onProductTap(post),
+      isActive: widget.isVisible && !_isScrolling,
     );
   }
 
@@ -314,9 +504,13 @@ class _FeedTabState extends State<_FeedTab>
   }
 
   List<PostEdge> _filterPosts(List<PostEdge> posts, String query) {
-    if (query.isEmpty) return posts;
     return posts.where((edge) {
       final post = edge.node;
+      if (post.type.toUpperCase() == 'SERVICE') {
+        final videoStatus = post.media?['status']?.toString().toUpperCase();
+        if (!post.isVideo || videoStatus != 'READY') return false;
+      }
+      if (query.isEmpty) return true;
       final values = [
         post.caption,
         post.author.fullName,
@@ -336,7 +530,9 @@ class _FeedTabState extends State<_FeedTab>
   void _notConnected() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('This action will be available when engagement is connected.'),
+        content: Text(
+          'This action will be available when engagement is connected.',
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );

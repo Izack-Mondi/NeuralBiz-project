@@ -7,6 +7,8 @@ import 'data/auth_controller.dart';
 import 'data/connection_request_repository.dart';
 import 'data/feed_controller.dart';
 import 'data/local_storage.dart';
+import 'data/market_repository.dart';
+import 'data/opportunity_controller.dart';
 import 'data/product_repository.dart';
 import 'data/sale_request_repository.dart';
 import 'screens/splash/splash_screen.dart';
@@ -27,9 +29,10 @@ Future<void> main() async {
           create: (_) => AuthController(apiClient: apiClient),
         ),
         ChangeNotifierProvider(create: (_) => ProductRepository()),
-        ChangeNotifierProvider(create: (_) => SaleRequestRepository()),
+        ChangeNotifierProvider(create: (_) => SaleRequestRepository(apiClient)),
         ChangeNotifierProvider(create: (_) => ConnectionRequestRepository()),
         ChangeNotifierProvider(create: (_) => LocalStorage()),
+        ChangeNotifierProvider(create: (_) => MarketRepository(apiClient)),
         ChangeNotifierProvider(create: (_) => FeedController(apiClient)),
         ChangeNotifierProvider(
           create: (_) => BusinessFeedController(apiClient),

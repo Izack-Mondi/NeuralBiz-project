@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'api_client.dart';
 
@@ -12,16 +13,29 @@ class FeedController extends ChangeNotifier {
   List<PostEdge> _posts = [];
   bool _isLoading = false;
   bool _isLoadingMore = false;
+  bool _isWarmingUp = false;
   bool _hasError = false;
-  String? _errorMessage;
+  bool _hasLoaded = false;
+  Object? _error;
   String? _endCursor;
   bool _hasNextPage = false;
 
   List<PostEdge> get posts => _posts;
   bool get isLoading => _isLoading;
   bool get isLoadingMore => _isLoadingMore;
+  bool get isWarmingUp => _isWarmingUp;
   bool get hasError => _hasError;
-  String? get errorMessage => _errorMessage;
+  bool get hasLoaded => _hasLoaded;
+  String? get errorMessage => switch (_error) {
+    AppException error => error.friendlyMessage,
+    null => null,
+    _ => 'We could not load the feed. Please try again.',
+  };
+  String? get errorCode => switch (_error) {
+    AppException error => error.technicalCode,
+    null => null,
+    _ => 'UNKNOWN_ERROR',
+  };
   bool get hasNextPage => _hasNextPage;
 
   String get feedTab => tab;
@@ -31,7 +45,8 @@ class FeedController extends ChangeNotifier {
 
     _isLoading = true;
     _hasError = false;
-    _errorMessage = null;
+    _error = null;
+    _isWarmingUp = !useMockData;
     _posts = [];
     _endCursor = null;
     _hasNextPage = false;
@@ -45,6 +60,9 @@ class FeedController extends ChangeNotifier {
         _hasNextPage = false;
         _hasError = false;
       } else {
+        await _apiClient.warmUp();
+        _isWarmingUp = false;
+        notifyListeners();
         final connection = await _apiClient.getHomeFeed(first: 20, tab: tab);
 
         _posts = connection.edges;
@@ -54,10 +72,12 @@ class FeedController extends ChangeNotifier {
       }
     } catch (error) {
       _hasError = true;
-      _errorMessage = error.toString();
+      _error = error;
       debugPrint('Error loading feed: $error');
     } finally {
       _isLoading = false;
+      _isWarmingUp = false;
+      _hasLoaded = true;
       notifyListeners();
     }
   }
@@ -66,6 +86,8 @@ class FeedController extends ChangeNotifier {
     if (_isLoadingMore || !_hasNextPage || _endCursor == null) return;
 
     _isLoadingMore = true;
+    _hasError = false;
+    _error = null;
     notifyListeners();
 
     try {
@@ -86,7 +108,7 @@ class FeedController extends ChangeNotifier {
       }
     } catch (error) {
       _hasError = true;
-      _errorMessage = error.toString();
+      _error = error;
       debugPrint('Error loading more feed: $error');
     } finally {
       _isLoadingMore = false;
@@ -99,7 +121,8 @@ class FeedController extends ChangeNotifier {
 
     _isLoading = true;
     _hasError = false;
-    _errorMessage = null;
+    _error = null;
+    _isWarmingUp = !useMockData;
     notifyListeners();
 
     try {
@@ -110,6 +133,9 @@ class FeedController extends ChangeNotifier {
         _hasNextPage = false;
         _hasError = false;
       } else {
+        await _apiClient.warmUp();
+        _isWarmingUp = false;
+        notifyListeners();
         final connection = await _apiClient.getHomeFeed(first: 20, tab: tab);
 
         _posts = connection.edges;
@@ -119,17 +145,19 @@ class FeedController extends ChangeNotifier {
       }
     } catch (error) {
       _hasError = true;
-      _errorMessage = error.toString();
+      _error = error;
       debugPrint('Error refreshing feed: $error');
     } finally {
       _isLoading = false;
+      _isWarmingUp = false;
+      _hasLoaded = true;
       notifyListeners();
     }
   }
 
   void clearError() {
     _hasError = false;
-    _errorMessage = null;
+    _error = null;
     notifyListeners();
   }
 
@@ -176,8 +204,8 @@ class FeedController extends ChangeNotifier {
           id: '2',
           author: PostAuthor(
             id: 'author2',
-            fullName: 'Nexify Business',
-            email: 'business@nexify.com',
+            fullName: 'NeuralBiz Business',
+            email: 'business@neuralbiz.com',
             location: 'Nairobi, Kenya',
           ),
           type: 'OPPORTUNITY',
@@ -288,6 +316,10 @@ class AgricultureFeedController extends FeedController {
   AgricultureFeedController(super.apiClient) : super(tab: 'AGRICULTURE');
 }
 
-class OpportunityController extends FeedController {
-  OpportunityController(super.apiClient) : super(tab: 'OPPORTUNITY');
+Future<void> refreshAllFeeds(BuildContext context) {
+  return Future.wait([
+    context.read<FeedController>().refreshFeed(),
+    context.read<BusinessFeedController>().refreshFeed(),
+    context.read<AgricultureFeedController>().refreshFeed(),
+  ]);
 }

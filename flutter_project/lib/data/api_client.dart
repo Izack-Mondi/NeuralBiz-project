@@ -1,16 +1,56 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-class ApiException implements Exception {
-  const ApiException(this.message);
+import '../core/app_config.dart';
+import '../models/listing.dart';
+
+class AppException implements Exception {
+  const AppException(
+    this.message, {
+    this.code = 'UNKNOWN_ERROR',
+    this.statusCode,
+    this.retryable = false,
+  });
 
   final String message;
+  final String code;
+  final int? statusCode;
+  final bool retryable;
+
+  String get friendlyMessage {
+    if (statusCode == 502 || statusCode == 503 || statusCode == 504) {
+      return 'The server is waking up. Please try again shortly.';
+    }
+    return switch (code) {
+      'UNAUTHENTICATED' => 'Please sign in again to continue.',
+      'FORBIDDEN' => 'You do not have permission to view this content.',
+      'TIMEOUT' => 'The server is waking up. Please try again shortly.',
+      'NETWORK_ERROR' =>
+        'We could not reach NeuralBiz. Check your internet connection and retry.',
+      'INTERNAL' || 'HTTP_500' =>
+        'The server had a problem loading this. Please try again.',
+      _ => message,
+    };
+  }
+
+  String get technicalCode => statusCode != null && statusCode != 200
+      ? '$code · HTTP $statusCode'
+      : code;
 
   @override
   String toString() => message;
+}
+
+class ApiException extends AppException {
+  const ApiException(
+    super.message, {
+    super.code,
+    super.statusCode,
+    super.retryable,
+  });
 }
 
 class ApiUser {
@@ -75,8 +115,8 @@ class PostAuthor {
 
   factory PostAuthor.fromJson(Map<String, dynamic> json) {
     return PostAuthor(
-      id: json['id'] as String,
-      fullName: json['fullName'] as String? ?? '',
+      id: json['id']?.toString() ?? '',
+      fullName: (json['fullName'] ?? json['name']) as String? ?? '',
       email: json['email'] as String? ?? '',
       phoneNumber: json['phoneNumber'] as String?,
       location: json['location'] as String?,
@@ -159,12 +199,12 @@ class PostService {
 
   factory PostService.fromJson(Map<String, dynamic> json) {
     return PostService(
-      id: json['id'] as String,
+      id: json['id']?.toString() ?? '',
       name: json['name'] as String? ?? '',
       description: json['description'] as String?,
       category: json['category'] as String? ?? '',
       location: json['location'] as String?,
-      price: json['price'] as String?,
+      price: json['price']?.toString(),
       availability: json['availability'] as String?,
       experience: json['experience'] as String?,
       mediaUrl: json['mediaUrl'] as String?,
@@ -221,29 +261,71 @@ class FeedPost {
 
   bool get isVideo {
     if (media != null && media!['hasVideo'] == true) return true;
-    return mediaType == 'VIDEO';
+    return mediaType.toUpperCase() == 'VIDEO';
   }
 
   factory FeedPost.fromJson(Map<String, dynamic> json) {
+    final rawOwner = (json['author'] ?? json['owner']) as Map<String, dynamic>;
+    final owner = <String, dynamic>{
+      ...rawOwner,
+      'location': rawOwner['location'] ?? json['county'],
+    };
+    final mediaItems = (json['media'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map<String, dynamic>>()
+        .toList(growable: false);
+    final type = (json['type'] as String? ?? 'GENERAL').toUpperCase();
+    final selectedMedia = type == 'SERVICE'
+        ? mediaItems.where((item) => item['kind'] == 'VIDEO').firstOrNull
+        : mediaItems.firstOrNull;
+    final product = json['product'] as Map<String, dynamic>?;
+    final service = json['service'] as Map<String, dynamic>?;
+    final flatProduct = type == 'PRODUCT'
+        ? <String, dynamic>{
+            'id': json['id'],
+            'name': json['title'],
+            'description': json['description'],
+            'price': json['price'],
+            'unit': json['priceUnit'] ?? '',
+            'category': json['category'],
+            'location': json['county'],
+            'mediaUrl': selectedMedia?['url'],
+            'thumbnailUrl': selectedMedia?['thumbnailUrl'],
+            'mediaType': selectedMedia?['kind'] ?? 'IMAGE',
+          }
+        : null;
+    final flatService = type == 'SERVICE'
+        ? <String, dynamic>{
+            'id': json['id'],
+            'name': json['title'],
+            'description': json['description'],
+            'category': json['category'],
+            'location': json['county'],
+            'price': json['price'],
+            'mediaUrl': selectedMedia?['url'],
+            'thumbnailUrl': selectedMedia?['thumbnailUrl'],
+            'mediaType': selectedMedia?['kind'] ?? 'VIDEO',
+          }
+        : null;
     return FeedPost(
-      id: json['id'] as String,
-      author: PostAuthor.fromJson(json['author'] as Map<String, dynamic>),
-      type: json['type'] as String? ?? 'GENERAL',
-      vertical: json['vertical'] as String?,
-      caption: json['caption'] as String?,
-      mediaUrl: json['mediaUrl'] as String?,
-      thumbnailUrl: json['thumbnailUrl'] as String?,
-      mediaType: json['mediaType'] as String? ?? 'IMAGE',
+      id: json['id']?.toString() ?? '',
+      author: PostAuthor.fromJson(owner),
+      type: type,
+      vertical: json['sector'] as String?,
+      caption:
+          (json['caption'] ?? json['description'] ?? json['title']) as String?,
+      mediaUrl: selectedMedia?['url'] as String?,
+      thumbnailUrl: selectedMedia?['thumbnailUrl'] as String?,
+      mediaType: selectedMedia?['kind'] as String? ?? 'IMAGE',
       status: json['status'] as String?,
       rejectionReason: json['rejectionReason'] as String?,
-      product: json['product'] != null
-          ? PostProduct.fromJson(json['product'] as Map<String, dynamic>)
+      product: product != null || flatProduct != null
+          ? PostProduct.fromJson(product ?? flatProduct!)
           : null,
-      service: json['service'] != null
-          ? PostService.fromJson(json['service'] as Map<String, dynamic>)
+      service: service != null || flatService != null
+          ? PostService.fromJson(service ?? flatService!)
           : null,
       offering: json['offering'] as Map<String, dynamic>?,
-      media: json['media'] as Map<String, dynamic>?,
+      media: selectedMedia,
       likesCount: json['likesCount'] as int? ?? 0,
       commentsCount: json['commentsCount'] as int? ?? 0,
       viewsCount: json['viewsCount'] as int? ?? 0,
@@ -265,6 +347,173 @@ class PageInfo {
       endCursor: json['endCursor'] as String?,
     );
   }
+}
+
+class MarketMedia {
+  const MarketMedia({
+    required this.id,
+    required this.kind,
+    required this.url,
+    this.thumbnailUrl,
+    this.hlsUrl,
+    required this.status,
+  });
+
+  final String id;
+  final String kind;
+  final String url;
+  final String? thumbnailUrl;
+  final String? hlsUrl;
+  final String status;
+
+  factory MarketMedia.fromJson(Map<String, dynamic> json) => MarketMedia(
+    id: json['id']?.toString() ?? '',
+    kind: json['kind']?.toString() ?? '',
+    url: json['url']?.toString() ?? '',
+    thumbnailUrl: json['thumbnailUrl'] as String?,
+    hlsUrl: json['hlsUrl'] as String?,
+    status: json['status']?.toString() ?? '',
+  );
+}
+
+class MarketPost {
+  const MarketPost({
+    required this.id,
+    required this.type,
+    required this.title,
+    this.description,
+    required this.sector,
+    required this.category,
+    required this.county,
+    this.price,
+    this.priceUnit,
+    this.quantityAvailable,
+    required this.isBarterAvailable,
+    required this.priceNegotiable,
+    required this.status,
+    required this.ownerId,
+    required this.ownerName,
+    required this.media,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String type;
+  final String title;
+  final String? description;
+  final String sector;
+  final String category;
+  final String county;
+  final double? price;
+  final String? priceUnit;
+  final String? quantityAvailable;
+  final bool isBarterAvailable;
+  final bool priceNegotiable;
+  final String status;
+  final String ownerId;
+  final String ownerName;
+  final List<MarketMedia> media;
+  final DateTime createdAt;
+
+  String? get videoAssetId =>
+      media.where((item) => item.kind.toUpperCase() == 'VIDEO').firstOrNull?.id;
+
+  String? get videoStatus => media
+      .where((item) => item.kind.toUpperCase() == 'VIDEO')
+      .firstOrNull
+      ?.status;
+
+  factory MarketPost.fromJson(Map<String, dynamic> json) {
+    final owner = json['owner'] as Map<String, dynamic>? ?? const {};
+    return MarketPost(
+      id: json['id']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      description: json['description'] as String?,
+      sector: json['sector']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
+      county: json['county']?.toString() ?? '',
+      price: (json['price'] as num?)?.toDouble(),
+      priceUnit: json['priceUnit'] as String?,
+      quantityAvailable: json['quantityAvailable'] as String?,
+      isBarterAvailable: json['isBarterAvailable'] as bool? ?? false,
+      priceNegotiable: json['priceNegotiable'] as bool? ?? false,
+      status: json['status']?.toString() ?? 'ACTIVE',
+      ownerId: owner['id']?.toString() ?? '',
+      ownerName: (owner['fullName'] ?? owner['name'])?.toString() ?? '',
+      media: (json['media'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map(MarketMedia.fromJson)
+          .toList(growable: false),
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
+  }
+
+  Listing toListing() {
+    final video = media
+        .where((item) => item.kind.toUpperCase() == 'VIDEO')
+        .firstOrNull;
+    final imageUrls = media
+        .where((item) => item.kind.toUpperCase() == 'IMAGE')
+        .map((item) => item.url)
+        .where((url) => url.isNotEmpty)
+        .toList(growable: false);
+    return Listing(
+      id: id,
+      type: type.toUpperCase() == 'SERVICE'
+          ? ListingType.service
+          : ListingType.product,
+      sector: sector.toUpperCase() == 'AGRICULTURE'
+          ? Sector.agriculture
+          : Sector.business,
+      category: category,
+      title: title,
+      description: description ?? '',
+      price: price,
+      priceNegotiable: priceNegotiable,
+      priceUnit: priceUnit,
+      quantityAvailable: quantityAvailable,
+      county: county,
+      location: county,
+      imageUrls: imageUrls,
+      videoUrl: video?.hlsUrl ?? video?.url,
+      status: status.toUpperCase() == 'HIDDEN'
+          ? ListingStatus.hidden
+          : status.toUpperCase() == 'ARCHIVED'
+          ? ListingStatus.archived
+          : ListingStatus.active,
+      owner: ListingOwner(id: ownerId, displayName: ownerName),
+      createdAt: createdAt,
+      updatedAt: createdAt,
+      videoStatus: video?.status,
+      videoThumbnailUrl: video?.thumbnailUrl,
+      videoAssetId: video?.id,
+      mediaAssetIds: media.map((item) => item.id).toList(growable: false),
+    );
+  }
+}
+
+class MarketConnection {
+  const MarketConnection({required this.posts, required this.pageInfo});
+
+  final List<MarketPost> posts;
+  final PageInfo pageInfo;
+
+  factory MarketConnection.fromJson(Map<String, dynamic> json) =>
+      MarketConnection(
+        posts: (json['edges'] as List<dynamic>? ?? const <dynamic>[])
+            .map(
+              (edge) => MarketPost.fromJson(
+                (edge as Map<String, dynamic>)['node'] as Map<String, dynamic>,
+              ),
+            )
+            .toList(growable: false),
+        pageInfo: PageInfo.fromJson(
+          json['pageInfo'] as Map<String, dynamic>? ?? const {},
+        ),
+      );
 }
 
 class PostEdge {
@@ -328,39 +577,12 @@ class ApiClient {
     : _client = client ?? http.Client();
 
   // --- REAL BACKEND CALL (disabled for offline UI development) ---
-  static final Uri _endpoint = _resolveEndpoint();
-
-  static Uri _resolveEndpoint() {
-    // Allows the API URL to be supplied at runtime:
-    //
-    // flutter run -d windows \
-    //   --dart-define=NEXIFY_API_URL=http://127.0.0.1:3000/graphql
-    //
-    // or for Android emulator:
-    //
-    // flutter run \
-    //   --dart-define=NEXIFY_API_URL=http://10.0.2.2:3000/graphql
-
-    const configuredUrl = String.fromEnvironment('NEXIFY_API_URL');
-
-    if (configuredUrl.isNotEmpty) {
-      return Uri.parse(configuredUrl);
-    }
-
-    // Android emulator -> host computer.
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return Uri.parse('http://10.0.2.2:3000/graphql');
-    }
-
-    // Windows/Desktop -> same computer.
-    return Uri.parse('http://127.0.0.1:3000/graphql');
-  }
-
-  static Uri get endpoint => _endpoint;
+  static Uri get endpoint => Uri.parse(AppConfig.graphqlEndpoint);
   // --- END REAL BACKEND CALL ---
 
   final http.Client _client;
   String? _accessToken;
+  Future<void>? _warmUpFuture;
 
   set accessToken(String? value) {
     _accessToken = value;
@@ -372,9 +594,6 @@ class ApiClient {
     required String phoneNumber,
     String? verificationMethod,
   }) async {
-    debugPrint(
-      'DEBUG register called with verificationMethod: $verificationMethod',
-    );
     final result = await _request(
       r'''
         mutation Register($input: RegisterInput!) {
@@ -478,8 +697,7 @@ class ApiClient {
         'input': {
           'userId': userId,
           'email': email,
-          if (verificationMethod != null)
-            'verificationMethod': verificationMethod,
+          'verificationMethod': ?verificationMethod,
         },
       },
     );
@@ -676,82 +894,21 @@ class ApiClient {
     int first = 20,
     String? after,
     String? tab,
-    String? type,
   }) async {
-    final result = await _request(
+    await warmUp();
+    final result = await _requestWithRetry(
       r'''
-        query HomeFeed($input: FeedInput!) {
-          homeFeed(input: $input) {
+        query HomeFeed($tab: FeedTab, $first: Int, $after: String) {
+          homeFeed(tab: $tab, first: $first, after: $after) {
             edges {
               node {
-                id
-                type
-                vertical
-                caption
-                mediaUrl
-                thumbnailUrl
-                mediaType
+                id type title description sector category county price
+                isBarterAvailable
                 status
-                rejectionReason
-                likesCount
-                commentsCount
-                viewsCount
                 createdAt
                 updatedAt
-                author {
-                  id
-                  fullName
-                  location
-                  isVerified
-                }
-                product {
-                  id
-                  name
-                  description
-                  price
-                  unit
-                  category
-                  location
-                  mediaUrl
-                  thumbnailUrl
-                  mediaType
-                }
-                service {
-                  id
-                  name
-                  description
-                  category
-                  location
-                  price
-                  availability
-                  experience
-                  mediaUrl
-                  thumbnailUrl
-                  mediaType
-                  rating
-                  reviews
-                }
-                offering {
-                  id
-                  title
-                  category
-                  description
-                  skills
-                  yearsExperience
-                  startingPrice
-                  priceUnit
-                  county
-                }
-                media {
-                  kind
-                  thumbnailUrl
-                  previewUrl
-                  blurhash
-                  durationSec
-                  width
-                  height
-                  hasVideo
-                }
+                owner { id fullName name avatar }
+                media { id kind url thumbnailUrl hlsUrl status }
               }
               cursor
             }
@@ -762,14 +919,7 @@ class ApiClient {
           }
         }
       ''',
-      {
-        'input': {
-          'first': first,
-          if (after != null) 'after': after,
-          if (tab != null) 'tab': tab,
-          if (type != null) 'type': type,
-        },
-      },
+      {'first': first, 'after': ?after, 'tab': ?tab},
     );
 
     return FeedConnection.fromJson(result['homeFeed'] as Map<String, dynamic>);
@@ -814,9 +964,9 @@ class ApiClient {
       'yearsExperience': yearsExperience,
       if (description != null && description.isNotEmpty)
         'description': description,
-      if (startingPrice != null) 'startingPrice': startingPrice,
+      'startingPrice': ?startingPrice,
       if (priceUnit != null && priceUnit.isNotEmpty) 'priceUnit': priceUnit,
-      if (demoAssetId != null) 'demoAssetId': demoAssetId,
+      'demoAssetId': ?demoAssetId,
     };
     final result = await _request(
       r'''
@@ -827,62 +977,6 @@ class ApiClient {
       {'input': input},
     );
     return result['createServiceOffering'] as String;
-  }
-
-  Future<Map<String, dynamic>> uploadMedia({
-    required String path,
-    required String kind,
-  }) async {
-    if (_accessToken == null) {
-      throw const ApiException('Please log in to upload media.');
-    }
-    final file = File(path);
-    if (!await file.exists()) {
-      throw const ApiException('The selected media file no longer exists.');
-    }
-    if (await file.length() == 0) {
-      throw const ApiException('The selected media file is empty.');
-    }
-    final request = http.MultipartRequest(
-      'POST',
-      _endpoint.resolve('/media/upload'),
-    )
-      ..headers['Authorization'] = 'Bearer $_accessToken'
-      ..fields['kind'] = kind
-      ..files.add(await http.MultipartFile.fromPath('file', path));
-    final response = await _client.send(request).timeout(
-      const Duration(minutes: 2),
-    );
-    final responseText = await response.stream.bytesToString();
-    Object? decodedBody;
-    try {
-      decodedBody = jsonDecode(responseText);
-    } on FormatException {
-      decodedBody = null;
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = decodedBody is Map<String, dynamic>
-          ? decodedBody['message']?.toString()
-          : null;
-      throw ApiException(
-        message ??
-            (responseText.trim().isNotEmpty
-                ? responseText.trim()
-                : 'Media upload failed (${response.statusCode}).'),
-      );
-    }
-    if (decodedBody is! Map<String, dynamic>) {
-      throw const ApiException(
-        'The media service returned an invalid response.',
-      );
-    }
-    if (decodedBody['assetId'] is! String ||
-        (decodedBody['assetId'] as String).isEmpty) {
-      throw const ApiException(
-        'The media service did not return an asset ID.',
-      );
-    }
-    return decodedBody;
   }
 
   Future<Map<String, dynamic>> searchUsers({
@@ -1075,6 +1169,7 @@ class ApiClient {
     int first = 20,
     String? after,
   }) async {
+    await warmUp();
     final result = await _request(
       r'''
         query OpportunityInsights($first: Int, $after: String) {
@@ -1095,7 +1190,7 @@ class ApiClient {
           }
         }
       ''',
-      {'first': first, if (after != null) 'after': after},
+      {'first': first, 'after': ?after},
     );
 
     return result['opportunityInsights'] as Map<String, dynamic>;
@@ -1147,11 +1242,11 @@ class ApiClient {
         'unit': unit,
         'category': category,
         'sellerId': sellerId,
-        if (description != null) 'description': description,
-        if (location != null) 'location': location,
-        if (mediaUrl != null) 'mediaUrl': mediaUrl,
-        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
-        if (mediaType != null) 'mediaType': mediaType,
+        'description': ?description,
+        'location': ?location,
+        'mediaUrl': ?mediaUrl,
+        'thumbnailUrl': ?thumbnailUrl,
+        'mediaType': ?mediaType,
       },
     );
 
@@ -1195,12 +1290,12 @@ class ApiClient {
       {
         'authorId': authorId,
         'type': type,
-        if (caption != null) 'caption': caption,
-        if (mediaUrl != null) 'mediaUrl': mediaUrl,
-        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
-        if (mediaType != null) 'mediaType': mediaType,
-        if (productId != null) 'productId': productId,
-        if (serviceId != null) 'serviceId': serviceId,
+        'caption': ?caption,
+        'mediaUrl': ?mediaUrl,
+        'thumbnailUrl': ?thumbnailUrl,
+        'mediaType': ?mediaType,
+        'productId': ?productId,
+        'serviceId': ?serviceId,
       },
     );
 
@@ -1254,101 +1349,421 @@ class ApiClient {
         'name': name,
         'category': category,
         'providerId': providerId,
-        if (description != null) 'description': description,
-        if (location != null) 'location': location,
-        if (price != null) 'price': price,
-        if (availability != null) 'availability': availability,
-        if (experience != null) 'experience': experience,
-        if (mediaUrl != null) 'mediaUrl': mediaUrl,
-        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
-        if (mediaType != null) 'mediaType': mediaType,
+        'description': ?description,
+        'location': ?location,
+        'price': ?price,
+        'availability': ?availability,
+        'experience': ?experience,
+        'mediaUrl': ?mediaUrl,
+        'thumbnailUrl': ?thumbnailUrl,
+        'mediaType': ?mediaType,
       },
     );
 
     return result['createService'] as String;
   }
 
+  Future<Map<String, dynamic>> uploadMedia({
+    required String path,
+    required String kind,
+  }) async {
+    if (_accessToken == null) {
+      throw const ApiException('Please log in to upload media.');
+    }
+    final file = File(path);
+    if (!await file.exists()) {
+      throw const ApiException('The selected media file no longer exists.');
+    }
+    if (await file.length() == 0) {
+      throw const ApiException('The selected media file is empty.');
+    }
+    final request =
+        http.MultipartRequest(
+            'POST',
+            AppConfig.graphqlUrl.resolve('/media/upload'),
+          )
+          ..headers['Authorization'] = 'Bearer $_accessToken'
+          ..fields['kind'] = kind
+          ..files.add(await http.MultipartFile.fromPath('file', path));
+    final response = await request.send().timeout(const Duration(minutes: 2));
+    final responseText = await response.stream.bytesToString();
+    Object? decodedBody;
+    try {
+      decodedBody = jsonDecode(responseText);
+    } on FormatException {
+      decodedBody = null;
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = decodedBody is Map<String, dynamic>
+          ? decodedBody['message']?.toString()
+          : null;
+      throw ApiException(
+        message ??
+            (responseText.trim().isNotEmpty
+                ? responseText.trim()
+                : 'Media upload failed (${response.statusCode}).'),
+      );
+    }
+    if (decodedBody is! Map<String, dynamic>) {
+      throw const ApiException(
+        'The media service returned an invalid response.',
+      );
+    }
+    if (decodedBody['assetId'] is! String ||
+        (decodedBody['assetId'] as String).isEmpty) {
+      throw const ApiException(
+        'The media service did not return an asset ID.',
+      );
+    }
+    return decodedBody;
+  }
+
+  Future<MarketConnection> getMarketPosts({
+    String? type,
+    String? sector,
+    String? category,
+    String? county,
+    String? search,
+    double? minPrice,
+    double? maxPrice,
+    int first = 20,
+    String? after,
+  }) async {
+    await warmUp();
+    final result = await _requestWithRetry(
+      r'''
+        query MarketPosts(
+          $type: PostType, $sector: Sector, $category: String, $county: String,
+          $search: String, $minPrice: Float, $maxPrice: Float,
+          $first: Int, $after: String
+        ) {
+          posts(
+            type: $type, sector: $sector, category: $category, county: $county,
+            search: $search, minPrice: $minPrice, maxPrice: $maxPrice,
+            first: $first, after: $after
+          ) {
+            edges {
+              cursor
+              node {
+                id type title description sector category county price priceUnit quantityAvailable priceNegotiable isBarterAvailable status createdAt
+                owner { id name fullName avatar }
+                media { id kind url thumbnailUrl hlsUrl status }
+              }
+            }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      ''',
+      {
+        'type': ?type,
+        'sector': ?sector,
+        'category': ?category,
+        'county': ?county,
+        'first': first,
+        if (search != null && search.isNotEmpty) 'search': search,
+        'minPrice': ?minPrice,
+        'maxPrice': ?maxPrice,
+        'after': ?after,
+      },
+    );
+    return MarketConnection.fromJson(result['posts'] as Map<String, dynamic>);
+  }
+
+  Future<MarketPost> createMarketPost({
+    required String type,
+    required String title,
+    required String description,
+    required String sector,
+    required String category,
+    required String county,
+    double? price,
+    String? priceUnit,
+    String? quantityAvailable,
+    String? availability,
+    int? yearsExperience,
+    bool priceNegotiable = false,
+    bool isBarterAvailable = false,
+    List<String> mediaAssetIds = const [],
+  }) async {
+    final result = await _request(
+      r'''
+        mutation CreateMarketPost($input: CreatePostInput!) {
+          createPost(input: $input) {
+            id type title description sector category county price priceUnit quantityAvailable priceNegotiable isBarterAvailable status createdAt
+            owner { id name fullName avatar }
+            media { id kind url thumbnailUrl hlsUrl status }
+          }
+        }
+      ''',
+      {
+        'input': {
+          'type': type,
+          'title': title,
+          'description': description,
+          'sector': sector,
+          'category': category,
+          'county': county,
+          'price': ?price,
+          'priceUnit': ?priceUnit,
+          'quantityAvailable': ?quantityAvailable,
+          'availability': ?availability,
+          'yearsExperience': ?yearsExperience,
+          'priceNegotiable': priceNegotiable,
+          'isBarterAvailable': isBarterAvailable,
+          'mediaAssetIds': mediaAssetIds,
+        },
+      },
+    );
+    return MarketPost.fromJson(result['createPost'] as Map<String, dynamic>);
+  }
+
+  Future<MarketPost> updateMarketPost({
+    required String id,
+    required List<String> mediaAssetIds,
+  }) async {
+    final result = await _request(
+      r'''
+        mutation UpdateMarketPost($input: UpdatePostInput!) {
+          updatePost(input: $input) {
+            id type title description sector category county price priceUnit quantityAvailable priceNegotiable isBarterAvailable status createdAt
+            owner { id name fullName avatar }
+            media { id kind url thumbnailUrl hlsUrl status }
+          }
+        }
+      ''',
+      {
+        'input': {'id': id, 'mediaAssetIds': mediaAssetIds},
+      },
+    );
+    return MarketPost.fromJson(result['updatePost'] as Map<String, dynamic>);
+  }
+
+  Future<ListingPage> fetchListings({
+    ListingFilter filter = const ListingFilter(),
+    String? cursor,
+    int limit = 20,
+  }) async {
+    final connection = await getMarketPosts(
+      type: filter.type == null ? null : _listingEnum(filter.type!),
+      sector: filter.sector == null ? null : _listingEnum(filter.sector!),
+      category: filter.category,
+      county: filter.county,
+      search: filter.search,
+      minPrice: filter.minPrice,
+      maxPrice: filter.maxPrice,
+      first: limit,
+      after: cursor,
+    );
+    return ListingPage(
+      items: connection.posts.map((post) => post.toListing()).toList(),
+      nextCursor: connection.pageInfo.endCursor,
+      hasMore: connection.pageInfo.hasNextPage,
+    );
+  }
+
+  String _listingEnum(Object value) =>
+      value.toString().split('.').last.toUpperCase();
+
   Future<Map<String, dynamic>> _request(
     String query,
     Map<String, dynamic> variables,
   ) async {
-    // --- REAL BACKEND CALL (disabled for offline UI development) ---
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
+      if (_accessToken != null) 'Authorization': 'Bearer ${_accessToken!}',
     };
 
-    late final http.Response response;
-
+    late http.Response response;
     try {
-      response = await _client.post(
-        _endpoint,
-        headers: headers,
-        body: jsonEncode({'query': query, 'variables': variables}),
+      response = await _client
+          .post(
+            endpoint,
+            headers: headers,
+            body: jsonEncode({'query': query, 'variables': variables}),
+          )
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const ApiException(
+        'The request timed out.',
+        code: 'TIMEOUT',
+        retryable: true,
       );
-
-      // Temporary debugging information.
-      // No passwords, tokens, verification codes, or API keys
-      // are logged here.
-      debugPrint('NEXIFY API ENDPOINT: $_endpoint');
-      debugPrint('NEXIFY HTTP STATUS: ${response.statusCode}');
-      debugPrint('NEXIFY RESPONSE: ${response.body}');
-    } on Exception catch (error) {
-      throw ApiException(
-        'Unable to reach Nexify at $_endpoint.\n'
-        'Please make sure the Nexify backend is running '
-        'and the GraphQL endpoint is correct.\n'
-        'Technical error: $error',
+    } on SocketException {
+      throw const ApiException(
+        'The network request failed.',
+        code: 'NETWORK_ERROR',
+        retryable: true,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'The network request failed.',
+        code: 'NETWORK_ERROR',
+        retryable: true,
+      );
+    } on HandshakeException {
+      throw const ApiException(
+        'The secure connection failed.',
+        code: 'NETWORK_ERROR',
       );
     }
 
-    late final Map<String, dynamic> body;
-
+    Map<String, dynamic>? body;
     try {
-      body = jsonDecode(response.body) as Map<String, dynamic>;
+      final decodedBody = jsonDecode(response.body);
+      if (decodedBody is Map<String, dynamic>) body = decodedBody;
     } on FormatException {
+      if (!_isSuccessfulStatus(response.statusCode)) {
+        throw _httpException(response.statusCode);
+      }
       throw ApiException(
-        'The Nexify server returned an unexpected response '
-        '(HTTP ${response.statusCode}).',
-      );
-    } on TypeError {
-      throw ApiException(
-        'The Nexify server returned an invalid response format '
-        '(HTTP ${response.statusCode}).',
-      );
-    }
-
-    final errors = body['errors'] as List<dynamic>?;
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final firstError = errors?.isNotEmpty == true
-          ? errors!.first as Map<String, dynamic>?
-          : null;
-
-      throw ApiException(
-        firstError?['message'] as String? ??
-            'Request failed with HTTP ${response.statusCode}.',
+        'The NeuralBiz server returned an invalid response.',
+        code: 'INVALID_RESPONSE',
+        statusCode: response.statusCode,
       );
     }
 
-    if (errors != null && errors.isNotEmpty) {
-      final firstError = errors.first as Map<String, dynamic>?;
-
+    if (body == null) {
+      if (!_isSuccessfulStatus(response.statusCode)) {
+        throw _httpException(response.statusCode);
+      }
       throw ApiException(
-        firstError?['message'] as String? ?? 'The GraphQL request failed.',
+        'The NeuralBiz server returned an invalid response.',
+        code: 'INVALID_RESPONSE',
+        statusCode: response.statusCode,
+      );
+    }
+
+    final errors = body['errors'];
+    if (errors is List && errors.isNotEmpty) {
+      final firstError = errors.first;
+      final errorMap = firstError is Map<String, dynamic> ? firstError : null;
+      final extensions = errorMap?['extensions'];
+      final extensionMap =
+          extensions is Map<String, dynamic> ? extensions : null;
+      final statusCode = response.statusCode;
+      final code = extensionMap?['code']?.toString() ??
+          (_isSuccessfulStatus(statusCode)
+              ? 'GRAPHQL_ERROR'
+              : 'HTTP_$statusCode');
+      throw ApiException(
+        errorMap?['message']?.toString() ?? 'The GraphQL request failed.',
+        code: code,
+        statusCode: statusCode,
+        retryable: _isRetryableStatus(statusCode),
+      );
+    }
+
+    if (!_isSuccessfulStatus(response.statusCode)) {
+      throw _httpException(
+        response.statusCode,
+        message: body['message']?.toString(),
+        code: body['code']?.toString(),
       );
     }
 
     final data = body['data'];
-
     if (data is! Map<String, dynamic>) {
-      throw const ApiException(
-        'The Nexify server returned no valid GraphQL data.',
+      throw ApiException(
+        'The NeuralBiz server returned no valid GraphQL data.',
+        code: 'INVALID_RESPONSE',
+        statusCode: response.statusCode,
       );
     }
 
     return data;
-    // --- END REAL BACKEND CALL ---
+  }
+
+  Future<Map<String, dynamic>> _requestWithRetry(
+    String query,
+    Map<String, dynamic> variables,
+  ) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await _request(query, variables);
+      } on AppException catch (error) {
+        if (!error.retryable || attempt == 2) rethrow;
+        await Future<void>.delayed(
+          Duration(milliseconds: 500 * (1 << attempt)),
+        );
+      }
+    }
+    throw const ApiException('The request could not be completed.');
+  }
+
+  Future<void> warmUp() async {
+    final pending = _warmUpFuture ??= _checkHealth();
+    try {
+      await pending;
+    } catch (error) {
+      if (identical(_warmUpFuture, pending)) _warmUpFuture = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _checkHealth() async {
+    late final http.Response response;
+    try {
+      response = await _client
+          .get(endpoint.resolve('/health'))
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const ApiException(
+        'The server health check timed out.',
+        code: 'TIMEOUT',
+        retryable: true,
+      );
+    } on SocketException {
+      throw const ApiException(
+        'The server could not be reached.',
+        code: 'NETWORK_ERROR',
+        retryable: true,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'The server could not be reached.',
+        code: 'NETWORK_ERROR',
+        retryable: true,
+      );
+    } on HandshakeException {
+      throw const ApiException(
+        'The secure connection failed.',
+        code: 'NETWORK_ERROR',
+      );
+    }
+    if (!_isSuccessfulStatus(response.statusCode)) {
+      throw _httpException(response.statusCode);
+    }
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map<String, dynamic> && body['status'] == 'ok') return;
+    } on FormatException {
+      // The response below reports a consistent health-check error.
+    }
+    throw ApiException(
+      'The server health check returned an unexpected response.',
+      code: 'INVALID_HEALTH_RESPONSE',
+      statusCode: response.statusCode,
+    );
+  }
+
+  bool _isSuccessfulStatus(int statusCode) =>
+      statusCode >= 200 && statusCode < 300;
+
+  bool _isRetryableStatus(int statusCode) =>
+      statusCode == 502 || statusCode == 503 || statusCode == 504;
+
+  ApiException _httpException(
+    int statusCode, {
+    String? message,
+    String? code,
+  }) {
+    final retryable = _isRetryableStatus(statusCode);
+    return ApiException(
+      message ?? 'The server returned HTTP $statusCode.',
+      code: code ?? 'HTTP_$statusCode',
+      statusCode: statusCode,
+      retryable: retryable,
+    );
   }
 }
