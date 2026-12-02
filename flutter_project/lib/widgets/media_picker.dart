@@ -102,12 +102,14 @@ class MediaPicker {
       return compressedPath;
     } catch (error, stackTrace) {
       developer.log(
-        'Video compression failed; uploading the original file.',
+        'Video compression failed.',
         name: 'NeuralBiz.MediaPicker',
         error: error,
         stackTrace: stackTrace,
       );
-      return path;
+      throw const MediaPickerException(
+        'Could not compress this video. Please try another clip.',
+      );
     }
   }
 
@@ -153,7 +155,9 @@ class MediaPicker {
         error: error,
         stackTrace: stackTrace,
       );
-      return null;
+      throw const MediaPickerException(
+        'Could not prepare a preview for this video. Please choose another clip.',
+      );
     }
   }
 

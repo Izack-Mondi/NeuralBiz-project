@@ -34,9 +34,8 @@ function receiveMediaUpload(req) {
       parser = Busboy({
         headers: req.headers,
         limits: {
-          files: 1,
+          files: 2,
           fields: 1,
-          parts: 3,
           fileSize: MEDIA_FORMATS.VIDEO.maxBytes,
         },
       });
@@ -46,9 +45,8 @@ function receiveMediaUpload(req) {
     }
 
     let kind;
-    let fileSeen = false;
-    let upload;
-    let writePromise = Promise.resolve(null);
+    const uploads = {};
+    const writePromises = [];
     let parseError;
     const fail = (error) => {
       parseError ??= error;
@@ -63,14 +61,24 @@ function receiveMediaUpload(req) {
     });
 
     parser.on('file', (name, file, info) => {
-      if (name !== 'file' || fileSeen) {
-        fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'A single file field is required.'));
+      if (!['file', 'thumbnail'].includes(name) || uploads[name]) {
+        fail(new MediaUploadError(
+          400,
+          'INVALID_UPLOAD',
+          'Provide one file and at most one video thumbnail.',
+        ));
         file.resume();
         return;
       }
-      fileSeen = true;
+      if (name === 'thumbnail' && kind !== 'VIDEO') {
+        fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Thumbnails are only accepted for videos.'));
+        file.resume();
+        return;
+      }
+
       const filename = path.basename((info.filename || '').replace(/\\/g, '/'));
-      const format = mediaFormatFor(kind, filename, info.mimeType);
+      const uploadKind = name === 'thumbnail' ? 'IMAGE' : kind;
+      const format = mediaFormatFor(uploadKind, filename, info.mimeType);
       if (!format) {
         fail(new MediaUploadError(
           415,
@@ -85,8 +93,9 @@ function receiveMediaUpload(req) {
       const output = fs.createWriteStream(filePath, { flags: 'wx' });
       let sizeBytes = 0;
       let tooLarge = false;
-      upload = { kind, filename, mimeType: format.mimeType, filePath };
-      writePromise = new Promise((resolveWrite, rejectWrite) => {
+      const upload = { kind: uploadKind, filename, mimeType: format.mimeType, filePath };
+      uploads[name] = upload;
+      const writePromise = new Promise((resolveWrite, rejectWrite) => {
         output.once('error', rejectWrite);
         file.once('error', rejectWrite);
         output.once('finish', () => resolveWrite({ sizeBytes, tooLarge }));
@@ -109,33 +118,35 @@ function receiveMediaUpload(req) {
           if (!output.writableEnded) output.end();
         });
       });
+      writePromises.push(writePromise.then((written) => {
+        upload.sizeBytes = written.sizeBytes;
+        upload.tooLarge = written.tooLarge;
+      }));
       writePromise.catch(() => {});
     });
 
     parser.on('filesLimit', () => {
-      fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Only one file may be uploaded.'));
+      fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Only a file and optional thumbnail may be uploaded.'));
     });
     parser.on('fieldsLimit', () => {
       fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Only the media kind field is allowed.'));
     });
-    parser.on('partsLimit', () => {
-      fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Unexpected multipart fields.'));
-    });
     parser.once('error', fail);
     parser.once('close', async () => {
       try {
-        const written = await writePromise;
+        await Promise.all(writePromises);
         if (parseError) throw parseError;
-        if (!upload || !written) {
+        const upload = uploads.file;
+        if (!upload) {
           throw new MediaUploadError(400, 'INVALID_UPLOAD', 'A file and kind are required.');
         }
-        if (written.tooLarge) {
+        if (Object.values(uploads).some((item) => item.tooLarge)) {
           throw new MediaUploadError(413, 'FILE_TOO_LARGE', 'The selected file is too large.');
         }
-        upload.sizeBytes = written.sizeBytes;
+        upload.thumbnail = uploads.thumbnail;
         resolve(upload);
       } catch (error) {
-        if (upload?.filePath) {
+        for (const upload of Object.values(uploads)) {
           try {
             await fs.promises.unlink(upload.filePath);
           } catch (cleanupError) {
@@ -197,6 +208,8 @@ async function createApp(overrides = {}) {
         kind: upload.kind,
         filePath: upload.filePath,
         filename: upload.filename,
+        thumbnailPath: upload.thumbnail?.filePath,
+        thumbnailFilename: upload.thumbnail?.filename,
       });
       return res.status(201).json({
         assetId: stored.id,
@@ -204,6 +217,9 @@ async function createApp(overrides = {}) {
         kind: upload.kind,
         mimeType: upload.mimeType,
         size: upload.sizeBytes,
+        ...(stored.thumbnailUrl && upload.kind === 'VIDEO'
+          ? { thumbnailUrl: stored.thumbnailUrl }
+          : {}),
       });
     } catch (error) {
       const status = error instanceof MediaUploadError ? error.statusCode : 500;
@@ -219,6 +235,13 @@ async function createApp(overrides = {}) {
           await removeTempFile(upload.filePath);
         } catch (error) {
           console.error('Upload temp cleanup failed:', error);
+        }
+      }
+      if (upload?.thumbnail?.filePath) {
+        try {
+          await removeTempFile(upload.thumbnail.filePath);
+        } catch (error) {
+          console.error('Upload thumbnail cleanup failed:', error);
         }
       }
     }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/api_client.dart';
+import '../../data/feed_controller.dart';
 import '../../data/market_repository.dart';
 import '../../models/listing.dart';
 import '../../widgets/media_picker.dart';
@@ -746,6 +747,7 @@ class _PostProductScreenState extends State<PostProductScreen> {
           sector: listing.sector,
         ),
       );
+      await refreshAllFeeds(context);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -756,12 +758,15 @@ class _PostProductScreenState extends State<PostProductScreen> {
       Navigator.pop(context, listing);
     } catch (error) {
       if (mounted) {
+        final message = error is AppException
+            ? '${error.friendlyMessage} (${error.technicalCode})'
+            : error.toString();
         setState(() {
-          _uploadError = error.toString();
+          _uploadError = message;
           _isUploadingMedia = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not publish product: $error')),
+          SnackBar(content: Text('Could not publish product: $message')),
         );
       }
     } finally {

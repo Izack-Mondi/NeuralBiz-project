@@ -873,7 +873,7 @@ class ApiClient {
   }
 
   Future<ApiUser> me() async {
-    final result = await _request(r'''
+    final result = await _requestWithRetry(r'''
         query Me {
           me {
             id
@@ -929,7 +929,7 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> playback({required String postId}) async {
-    final result = await _request(
+    final result = await _requestWithRetry(
       r'''
         query Playback($postId: ID!) {
           playback(postId: $postId) {
@@ -982,198 +982,12 @@ class ApiClient {
     return result['createServiceOffering'] as String;
   }
 
-  Future<Map<String, dynamic>> searchUsers({
-    String? query,
-    int first = 20,
-    String? after,
-  }) async {
-    final result = await _request(
-      r'''
-        query SearchUsers($query: String, $first: Int, $after: String) {
-          searchUsers(query: $query, first: $first, after: $after) {
-            users {
-              id
-              user {
-                id
-                fullName
-                location
-                county
-                interests
-                emailVerified
-                phoneVerified
-                isVerified
-              }
-              connectionStatus
-              connectionRequestId
-            }
-            hasNextPage
-            endCursor
-          }
-        }
-      ''',
-      {'query': query, 'first': first, 'after': after},
-    );
-    return result['searchUsers'] as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> sendConnectionRequest({
-    required String receiverId,
-  }) async {
-    final result = await _request(
-      r'''
-        mutation SendConnectionRequest($receiverId: ID!) {
-          sendConnectionRequest(receiverId: $receiverId) {
-            id
-            sender {
-              id
-              fullName
-              location
-              county
-              interests
-              emailVerified
-              phoneVerified
-              isVerified
-            }
-            receiver {
-              id
-              fullName
-              location
-              county
-              interests
-              emailVerified
-              phoneVerified
-              isVerified
-            }
-            status
-            createdAt
-            updatedAt
-          }
-        }
-      ''',
-      {'receiverId': receiverId},
-    );
-    return result['sendConnectionRequest'] as Map<String, dynamic>;
-  }
-
-  Future<String> cancelConnectionRequest({required String requestId}) async {
-    final result = await _request(
-      r'''
-        mutation CancelConnectionRequest($requestId: ID!) {
-          cancelConnectionRequest(requestId: $requestId)
-        }
-      ''',
-      {'requestId': requestId},
-    );
-    return result['cancelConnectionRequest'] as String;
-  }
-
-  Future<String> acceptConnectionRequest({required String requestId}) async {
-    final result = await _request(
-      r'''
-        mutation AcceptConnectionRequest($requestId: ID!) {
-          acceptConnectionRequest(requestId: $requestId)
-        }
-      ''',
-      {'requestId': requestId},
-    );
-    return result['acceptConnectionRequest'] as String;
-  }
-
-  Future<String> rejectConnectionRequest({required String requestId}) async {
-    final result = await _request(
-      r'''
-        mutation RejectConnectionRequest($requestId: ID!) {
-          rejectConnectionRequest(requestId: $requestId)
-        }
-      ''',
-      {'requestId': requestId},
-    );
-    return result['rejectConnectionRequest'] as String;
-  }
-
-  Future<Map<String, dynamic>> getPendingRequests({
-    String type = 'all',
-    int first = 20,
-    String? after,
-  }) async {
-    final result = await _request(
-      r'''
-        query PendingRequests($type: String, $first: Int, $after: String) {
-          pendingRequests(type: $type, first: $first, after: $after) {
-            requests {
-              id
-              sender {
-                id
-                fullName
-                location
-                county
-                interests
-                emailVerified
-                phoneVerified
-                isVerified
-              }
-              receiver {
-                id
-                fullName
-                location
-                county
-                interests
-                emailVerified
-                phoneVerified
-                isVerified
-              }
-              status
-              createdAt
-              updatedAt
-            }
-            hasNextPage
-            endCursor
-          }
-        }
-      ''',
-      {'type': type, 'first': first, 'after': after},
-    );
-    return result['pendingRequests'] as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> getConnections({
-    int first = 20,
-    String? after,
-  }) async {
-    final result = await _request(
-      r'''
-        query Connections($first: Int, $after: String) {
-          connections(first: $first, after: $after) {
-            connections {
-              id
-              user {
-                id
-                fullName
-                location
-                county
-                interests
-                emailVerified
-                phoneVerified
-                isVerified
-              }
-              createdAt
-            }
-            hasNextPage
-            endCursor
-          }
-        }
-      ''',
-      {'first': first, 'after': after},
-    );
-    return result['connections'] as Map<String, dynamic>;
-  }
-
   Future<Map<String, dynamic>> opportunityInsights({
     int first = 20,
     String? after,
   }) async {
     await warmUp();
-    final result = await _request(
+    final result = await _requestWithRetry(
       r'''
         query OpportunityInsights($first: Int, $after: String) {
           opportunityInsights(first: $first, after: $after) {
@@ -1199,176 +1013,10 @@ class ApiClient {
     return result['opportunityInsights'] as Map<String, dynamic>;
   }
 
-  Future<String> createProduct({
-    required String name,
-    required double price,
-    required String unit,
-    required String category,
-    required String sellerId,
-    String? description,
-    String? location,
-    String? mediaUrl,
-    String? thumbnailUrl,
-    String? mediaType,
-  }) async {
-    final result = await _request(
-      r'''
-        mutation CreateProduct(
-          $name: String!
-          $price: Float!
-          $unit: String!
-          $category: String!
-          $sellerId: String!
-          $description: String
-          $location: String
-          $mediaUrl: String
-          $thumbnailUrl: String
-          $mediaType: MediaType
-        ) {
-          createProduct(
-            name: $name
-            price: $price
-            unit: $unit
-            category: $category
-            sellerId: $sellerId
-            description: $description
-            location: $location
-            mediaUrl: $mediaUrl
-            thumbnailUrl: $thumbnailUrl
-            mediaType: $mediaType
-          )
-        }
-      ''',
-      {
-        'name': name,
-        'price': price,
-        'unit': unit,
-        'category': category,
-        'sellerId': sellerId,
-        'description': ?description,
-        'location': ?location,
-        'mediaUrl': ?mediaUrl,
-        'thumbnailUrl': ?thumbnailUrl,
-        'mediaType': ?mediaType,
-      },
-    );
-
-    return result['createProduct'] as String;
-  }
-
-  Future<String> createPost({
-    required String authorId,
-    required String type,
-    String? caption,
-    String? mediaUrl,
-    String? thumbnailUrl,
-    String? mediaType,
-    String? productId,
-    String? serviceId,
-  }) async {
-    final result = await _request(
-      r'''
-        mutation CreatePost(
-          $authorId: String!
-          $type: PostType!
-          $caption: String
-          $mediaUrl: String
-          $thumbnailUrl: String
-          $mediaType: MediaType
-          $productId: String
-          $serviceId: String
-        ) {
-          createPost(
-            authorId: $authorId
-            type: $type
-            caption: $caption
-            mediaUrl: $mediaUrl
-            thumbnailUrl: $thumbnailUrl
-            mediaType: $mediaType
-            productId: $productId
-            serviceId: $serviceId
-          )
-        }
-      ''',
-      {
-        'authorId': authorId,
-        'type': type,
-        'caption': ?caption,
-        'mediaUrl': ?mediaUrl,
-        'thumbnailUrl': ?thumbnailUrl,
-        'mediaType': ?mediaType,
-        'productId': ?productId,
-        'serviceId': ?serviceId,
-      },
-    );
-
-    return result['createPost'] as String;
-  }
-
-  Future<String> createService({
-    required String name,
-    required String category,
-    required String providerId,
-    String? description,
-    String? location,
-    String? price,
-    String? availability,
-    String? experience,
-    String? mediaUrl,
-    String? thumbnailUrl,
-    String? mediaType,
-  }) async {
-    final result = await _request(
-      r'''
-        mutation CreateService(
-          $name: String!
-          $category: String!
-          $providerId: String!
-          $description: String
-          $location: String
-          $price: String
-          $availability: String
-          $experience: String
-          $mediaUrl: String
-          $thumbnailUrl: String
-          $mediaType: MediaType
-        ) {
-          createService(
-            name: $name
-            category: $category
-            providerId: $providerId
-            description: $description
-            location: $location
-            price: $price
-            availability: $availability
-            experience: $experience
-            mediaUrl: $mediaUrl
-            thumbnailUrl: $thumbnailUrl
-            mediaType: $mediaType
-          )
-        }
-      ''',
-      {
-        'name': name,
-        'category': category,
-        'providerId': providerId,
-        'description': ?description,
-        'location': ?location,
-        'price': ?price,
-        'availability': ?availability,
-        'experience': ?experience,
-        'mediaUrl': ?mediaUrl,
-        'thumbnailUrl': ?thumbnailUrl,
-        'mediaType': ?mediaType,
-      },
-    );
-
-    return result['createService'] as String;
-  }
-
   Future<Map<String, dynamic>> uploadMedia({
     required String path,
     required String kind,
+    String? thumbnailPath,
     CancelToken? cancelToken,
     void Function(int sent, int total)? onSendProgress,
   }) async {
@@ -1379,13 +1027,21 @@ class ApiClient {
       );
     }
     final file = File(path);
-    if (!await file.exists()) {
+    late final int size;
+    try {
+      if (!await file.exists()) {
+        throw const ApiException(
+          'The selected media file no longer exists.',
+          code: 'BAD_USER_INPUT',
+        );
+      }
+      size = await file.length();
+    } on FileSystemException {
       throw const ApiException(
-        'The selected media file no longer exists.',
+        'The selected media file is no longer available.',
         code: 'BAD_USER_INPUT',
       );
     }
-    final size = await file.length();
     if (size == 0) {
       throw const ApiException(
         'The selected media file is empty.',
@@ -1411,10 +1067,49 @@ class ApiClient {
       );
     }
 
+    if (thumbnailPath != null) {
+      if (normalizedKind != 'VIDEO') {
+        throw const ApiException(
+          'A thumbnail can only be uploaded with a video.',
+          code: 'BAD_USER_INPUT',
+        );
+      }
+      final thumbnail = File(thumbnailPath);
+      late final int thumbnailSize;
+      try {
+        if (!await thumbnail.exists()) {
+          throw const ApiException(
+            'The video thumbnail is unavailable.',
+            code: 'BAD_USER_INPUT',
+          );
+        }
+        thumbnailSize = await thumbnail.length();
+      } on FileSystemException {
+        throw const ApiException(
+          'The video thumbnail is unavailable.',
+          code: 'BAD_USER_INPUT',
+        );
+      }
+      if (thumbnailSize == 0) {
+        throw const ApiException(
+          'The video thumbnail is unavailable.',
+          code: 'BAD_USER_INPUT',
+        );
+      }
+      if (thumbnailSize > MediaUploadPolicy.maxImageBytes) {
+        throw const ApiException(
+          'Video thumbnails must be no larger than 5 MB.',
+          code: 'MEDIA_TOO_LARGE',
+          statusCode: 413,
+        );
+      }
+    }
+
     final timeout = MediaUploadPolicy.timeoutForBytes(size);
     final response = await _uploadMediaRequest(
       path: path,
       kind: normalizedKind,
+      thumbnailPath: thumbnailPath,
       timeout: timeout,
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
@@ -1432,9 +1127,12 @@ class ApiClient {
       final message = decodedBody is Map<String, dynamic>
           ? decodedBody['message']?.toString()
           : null;
+      final code = decodedBody is Map<String, dynamic>
+          ? decodedBody['code']?.toString()
+          : null;
       throw ApiException(
         message ?? 'Media upload failed (HTTP $statusCode).',
-        code: 'HTTP_$statusCode',
+        code: code ?? 'HTTP_$statusCode',
         statusCode: statusCode,
       );
     }
@@ -1457,17 +1155,21 @@ class ApiClient {
   Future<Response<dynamic>> _uploadMediaRequest({
     required String path,
     required String kind,
+    String? thumbnailPath,
     required Duration timeout,
     CancelToken? cancelToken,
     void Function(int sent, int total)? onSendProgress,
   }) async {
     try {
+      final fields = <String, dynamic>{
+        'kind': kind,
+        'file': await MultipartFile.fromFile(path),
+        if (thumbnailPath != null)
+          'thumbnail': await MultipartFile.fromFile(thumbnailPath),
+      };
       return await _mediaDio.postUri<dynamic>(
         AppConfig.graphqlUrl.resolve('/media/upload'),
-        data: FormData.fromMap({
-          'kind': kind,
-          'file': await MultipartFile.fromFile(path),
-        }),
+        data: FormData.fromMap(fields),
         options: Options(
           headers: {'Authorization': 'Bearer $_accessToken'},
           connectTimeout: const Duration(seconds: 30),
@@ -1787,7 +1489,7 @@ class ApiClient {
   }
 
   Future<void> warmUp() async {
-    final pending = _warmUpFuture ??= _checkHealth();
+    final pending = _warmUpFuture ??= _checkHealthWithRetry();
     try {
       await pending;
     } catch (error) {
@@ -1826,6 +1528,7 @@ class ApiClient {
         code: 'NETWORK_ERROR',
       );
     }
+
     if (!_isSuccessfulStatus(response.statusCode)) {
       throw _httpException(response.statusCode);
     }
@@ -1840,6 +1543,20 @@ class ApiClient {
       code: 'INVALID_HEALTH_RESPONSE',
       statusCode: response.statusCode,
     );
+  }
+
+  Future<void> _checkHealthWithRetry() async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await _checkHealth();
+        return;
+      } on AppException catch (error) {
+        if (!error.retryable || attempt == 2) rethrow;
+        await Future<void>.delayed(
+          Duration(milliseconds: 500 * (1 << attempt)),
+        );
+      }
+    }
   }
 
   bool _isSuccessfulStatus(int statusCode) =>

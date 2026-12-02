@@ -164,8 +164,8 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   child: NexifyErrorState(
-                    title: 'Something went wrong',
-                    message: 'We could not load your network suggestions.',
+                    title: 'Network suggestions are unavailable',
+                    message: 'We could not load your network suggestions (LOCAL_NETWORK_UNAVAILABLE).',
                     onRetry: _retryLoad,
                   ),
                 )

@@ -228,6 +228,7 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
         final uploaded = await apiClient.uploadMedia(
           path: videoPath,
           kind: 'VIDEO',
+          thumbnailPath: _videoThumbnailPath,
           cancelToken: cancelToken,
           onSendProgress: (sent, total) {
             if (mounted && total > 0) {
@@ -303,12 +304,15 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
       if (!mounted) return;
     } catch (error) {
       if (mounted) {
+        final message = error is AppException
+            ? '${error.friendlyMessage} (${error.technicalCode})'
+            : error.toString();
         setState(() {
-          _uploadError = error.toString();
+          _uploadError = message;
           _isUploadingMedia = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not publish service: $error')),
+          SnackBar(content: Text('Could not publish service: $message')),
         );
       }
       return;
@@ -713,6 +717,11 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
           if (path != null) {
             final thumbnailPath =
                 await MediaPicker.generateAndCacheVideoThumbnail(path);
+            if (thumbnailPath == null) {
+              throw const MediaPickerException(
+                'Could not prepare a preview for this video. Please choose another clip.',
+              );
+            }
             if (!mounted) return;
             setState(() {
               _videoFilePath = path;

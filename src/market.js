@@ -355,8 +355,11 @@ function createMarketService(db, config) {
     if (type === 'PRODUCT' && (media.length < 1 || media.some((item) => item.kind !== 'IMAGE'))) {
       throw badInput('PRODUCT_REQUIRES_IMAGE');
     }
-    if (type === 'SERVICE' && (media.length !== 1 || media[0].kind !== 'VIDEO')) {
-      throw badInput('SERVICE_REQUIRES_VIDEO');
+    if (type === 'SERVICE') {
+      const videos = media.filter((item) => item?.kind === 'VIDEO');
+      if (videos.length > 1 || media.some((item) => !item)) {
+        throw badInput('SERVICE_ACCEPTS_AT_MOST_ONE_VIDEO');
+      }
     }
     if (type === 'SALE_REQUEST' && media.length) {
       throw badInput('SALE_REQUEST_CANNOT_HAVE_MEDIA');
@@ -366,15 +369,28 @@ function createMarketService(db, config) {
 
   return {
     storage,
-    async uploadMedia({ user, kind, filePath, buffer, filename }) {
+    async uploadMedia({
+      user,
+      kind,
+      filePath,
+      buffer,
+      filename,
+      thumbnailPath,
+      thumbnailFilename,
+    }) {
       requireUser(user);
       if (!['IMAGE', 'VIDEO'].includes(kind)) throw badInput('UNSUPPORTED_FORMAT');
       const id = crypto.randomUUID();
       const now = Date.now();
       const url = await storage.save(filePath ?? buffer, filename);
+      const thumbnailUrl = kind === 'IMAGE'
+        ? url
+        : thumbnailPath
+        ? await storage.save(thumbnailPath, thumbnailFilename)
+        : null;
       db.prepare(`INSERT INTO media_assets (id, owner_id, kind, original_url, thumbnail_url, status, created_at)
-        VALUES (?, ?, ?, ?, ?, 'READY', ?)`).run(id, user.id, kind, url, kind === 'IMAGE' ? url : null, now);
-      return { id, url, thumbnailUrl: kind === 'IMAGE' ? url : null, status: 'READY' };
+        VALUES (?, ?, ?, ?, ?, 'READY', ?)`).run(id, user.id, kind, url, thumbnailUrl, now);
+      return { id, url, thumbnailUrl, status: 'READY' };
     },
     createPost({ user, input }) {
       requireUser(user);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/api_client.dart';
 import '../../data/sale_request_repository.dart';
 import '../../models/sale_request.dart';
 import '../../widgets/feedback/nexify_empty_state.dart';
@@ -25,6 +26,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
   final _filters = const ['All Requests', 'Urgent', 'Nearby'];
   bool _isLoading = true;
   bool _hasError = false;
+  String? _loadErrorMessage;
 
   @override
   void initState() {
@@ -42,6 +44,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
     setState(() {
       _isLoading = true;
       _hasError = false;
+      _loadErrorMessage = null;
     });
 
     try {
@@ -51,11 +54,16 @@ class _RequestsScreenState extends State<RequestsScreen> {
       if (!mounted) {
         return;
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) {
         return;
       }
-      setState(() => _hasError = true);
+      setState(() {
+        _hasError = true;
+        _loadErrorMessage = error is AppException
+            ? '${error.friendlyMessage} (${error.technicalCode})'
+            : error.toString();
+      });
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -106,7 +114,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
             _wrapContent(
               child: NexifyErrorState(
                 title: 'Unable to load requests',
-                message: 'Please check your connection and try again.',
+                message: _loadErrorMessage ?? 'Please check your connection and try again.',
                 onRetry: _loadRequests,
               ),
             )
