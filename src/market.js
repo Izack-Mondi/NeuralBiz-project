@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('node:stream/promises');
+const { openAsBlob } = require('node:fs');
 const { transaction } = require('./db');
 const { badInput, forbidden, unauthenticated } = require('./errors');
 
@@ -121,20 +123,24 @@ function decodeListingCursor(cursor) {
 
 function createStorage(config) {
   const root = path.resolve(config.uploadDirectory || './data/uploads');
-  fs.mkdirSync(root, { recursive: true });
+  if (config.storageProvider === 'local') {
+    fs.mkdirSync(root, { recursive: true });
+  }
   return {
-    async save(buffer, name) {
+    async save(source, name) {
       if (config.storageProvider === 'cloudinary') {
-        const cloud = process.env.CLOUDINARY_CLOUD_NAME;
-        const key = process.env.CLOUDINARY_API_KEY;
-        const secret = process.env.CLOUDINARY_API_SECRET;
+        const { cloudName: cloud, apiKey: key, apiSecret: secret } =
+          config.cloudinary ?? {};
         if (!cloud || !key || !secret) throw new Error('Cloudinary storage is not configured.');
         const timestamp = Math.floor(Date.now() / 1000);
         const signature = crypto.createHash('sha1')
           .update(`timestamp=${timestamp}${secret}`)
           .digest('hex');
         const form = new FormData();
-        form.append('file', new Blob([buffer]), name);
+        const fileBlob = Buffer.isBuffer(source)
+          ? new Blob([source])
+          : await openAsBlob(source);
+        form.append('file', fileBlob, name);
         form.append('api_key', key);
         form.append('timestamp', String(timestamp));
         form.append('signature', signature);
@@ -148,7 +154,14 @@ function createStorage(config) {
       }
       const fileName = `${crypto.randomUUID()}-${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const filePath = path.join(root, fileName);
-      fs.writeFileSync(filePath, buffer);
+      if (Buffer.isBuffer(source)) {
+        fs.writeFileSync(filePath, source, { flag: 'wx' });
+      } else {
+        await pipeline(
+          fs.createReadStream(source),
+          fs.createWriteStream(filePath, { flags: 'wx' }),
+        );
+      }
       return `${config.publicBaseUrl.replace(/\/$/, '')}/media/files/${fileName}`;
     },
   };
@@ -353,16 +366,15 @@ function createMarketService(db, config) {
 
   return {
     storage,
-    uploadMedia({ user, kind, buffer, filename }) {
+    async uploadMedia({ user, kind, filePath, buffer, filename }) {
       requireUser(user);
       if (!['IMAGE', 'VIDEO'].includes(kind)) throw badInput('UNSUPPORTED_FORMAT');
       const id = crypto.randomUUID();
       const now = Date.now();
-      return storage.save(buffer, filename).then((url) => {
-        db.prepare(`INSERT INTO media_assets (id, owner_id, kind, original_url, thumbnail_url, status, created_at)
-          VALUES (?, ?, ?, ?, ?, 'READY', ?)`).run(id, user.id, kind, url, kind === 'IMAGE' ? url : null, now);
-        return { id, url, thumbnailUrl: kind === 'IMAGE' ? url : null, status: 'READY' };
-      });
+      const url = await storage.save(filePath ?? buffer, filename);
+      db.prepare(`INSERT INTO media_assets (id, owner_id, kind, original_url, thumbnail_url, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'READY', ?)`).run(id, user.id, kind, url, kind === 'IMAGE' ? url : null, now);
+      return { id, url, thumbnailUrl: kind === 'IMAGE' ? url : null, status: 'READY' };
     },
     createPost({ user, input }) {
       requireUser(user);

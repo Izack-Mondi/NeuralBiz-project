@@ -829,54 +829,60 @@ class ApiClient {
     return result['createServiceOffering'] as String;
   }
 
-  Future<String> uploadVideoAndComplete(String path) async {
-    final file = File(path);
-    final sizeBytes = await file.length();
-    final contentType = _videoContentType(path);
-    final result = await _request(
-      r'''
-        mutation RequestVideoUpload($input: RequestVideoUploadInput!) {
-          requestVideoUpload(input: $input) {
-            assetId
-            uploadUrl
-          }
-        }
-      ''',
-      {
-        'input': {'contentType': contentType, 'sizeBytes': sizeBytes},
-      },
-    );
-    final upload = result['requestVideoUpload'] as Map<String, dynamic>;
-    final response = await _client.put(
-      Uri.parse(upload['uploadUrl'] as String),
-      headers: {'Content-Type': contentType},
-      body: await file.readAsBytes(),
-    );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException('Video upload failed (${response.statusCode}).');
+  Future<Map<String, dynamic>> uploadMedia({
+    required String path,
+    required String kind,
+  }) async {
+    if (_accessToken == null) {
+      throw const ApiException('Please log in to upload media.');
     }
-
-    final completed = await _request(
-      r'''
-        mutation CompleteUpload($assetId: ID!) {
-          completeUpload(assetId: $assetId) {
-            id
-          }
-        }
-      ''',
-      {'assetId': upload['assetId']},
+    final file = File(path);
+    if (!await file.exists()) {
+      throw const ApiException('The selected media file no longer exists.');
+    }
+    if (await file.length() == 0) {
+      throw const ApiException('The selected media file is empty.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      _endpoint.resolve('/media/upload'),
+    )
+      ..headers['Authorization'] = 'Bearer $_accessToken'
+      ..fields['kind'] = kind
+      ..files.add(await http.MultipartFile.fromPath('file', path));
+    final response = await _client.send(request).timeout(
+      const Duration(minutes: 2),
     );
-    return (completed['completeUpload'] as Map<String, dynamic>)['id']
-        as String;
-  }
-
-  String _videoContentType(String path) {
-    final extension = path.split('.').last.toLowerCase();
-    return switch (extension) {
-      'mov' => 'video/quicktime',
-      'webm' => 'video/webm',
-      _ => 'video/mp4',
-    };
+    final responseText = await response.stream.bytesToString();
+    Object? decodedBody;
+    try {
+      decodedBody = jsonDecode(responseText);
+    } on FormatException {
+      decodedBody = null;
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = decodedBody is Map<String, dynamic>
+          ? decodedBody['message']?.toString()
+          : null;
+      throw ApiException(
+        message ??
+            (responseText.trim().isNotEmpty
+                ? responseText.trim()
+                : 'Media upload failed (${response.statusCode}).'),
+      );
+    }
+    if (decodedBody is! Map<String, dynamic>) {
+      throw const ApiException(
+        'The media service returned an invalid response.',
+      );
+    }
+    if (decodedBody['assetId'] is! String ||
+        (decodedBody['assetId'] as String).isEmpty) {
+      throw const ApiException(
+        'The media service did not return an asset ID.',
+      );
+    }
+    return decodedBody;
   }
 
   Future<Map<String, dynamic>> searchUsers({

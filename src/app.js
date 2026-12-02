@@ -1,5 +1,9 @@
 const http = require('http');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('path');
+const Busboy = require('busboy');
 const express = require('express');
 const cors = require('cors');
 const { ApolloServer } = require('@apollo/server');
@@ -13,6 +17,146 @@ const { createResolvers } = require('./resolvers');
 const { createAuthService } = require('./auth/service');
 const { createMarketService } = require('./market');
 const { formatGraphQLError } = require('./errors');
+const { MEDIA_FORMATS, mediaFormatFor } = require('./media_formats');
+
+class MediaUploadError extends Error {
+  constructor(statusCode, code, message) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+function receiveMediaUpload(req) {
+  return new Promise((resolve, reject) => {
+    let parser;
+    try {
+      parser = Busboy({
+        headers: req.headers,
+        limits: {
+          files: 1,
+          fields: 1,
+          parts: 3,
+          fileSize: MEDIA_FORMATS.VIDEO.maxBytes,
+        },
+      });
+    } catch {
+      reject(new MediaUploadError(400, 'INVALID_MULTIPART', 'Use multipart/form-data.'));
+      return;
+    }
+
+    let kind;
+    let fileSeen = false;
+    let upload;
+    let writePromise = Promise.resolve(null);
+    let parseError;
+    const fail = (error) => {
+      parseError ??= error;
+    };
+
+    parser.on('field', (name, value, info) => {
+      if (name !== 'kind' || kind !== undefined || info.valueTruncated) {
+        fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'A single media kind field is required.'));
+        return;
+      }
+      kind = value.trim().toUpperCase();
+    });
+
+    parser.on('file', (name, file, info) => {
+      if (name !== 'file' || fileSeen) {
+        fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'A single file field is required.'));
+        file.resume();
+        return;
+      }
+      fileSeen = true;
+      const filename = path.basename((info.filename || '').replace(/\\/g, '/'));
+      const format = mediaFormatFor(kind, filename, info.mimeType);
+      if (!format) {
+        fail(new MediaUploadError(
+          415,
+          'UNSUPPORTED_FORMAT',
+          'Use jpg, jpeg, png, webp, mp4, or mov with a matching media kind.',
+        ));
+        file.resume();
+        return;
+      }
+
+      const filePath = path.join(os.tmpdir(), `neuralbiz-upload-${crypto.randomUUID()}`);
+      const output = fs.createWriteStream(filePath, { flags: 'wx' });
+      let sizeBytes = 0;
+      let tooLarge = false;
+      upload = { kind, filename, mimeType: format.mimeType, filePath };
+      writePromise = new Promise((resolveWrite, rejectWrite) => {
+        output.once('error', rejectWrite);
+        file.once('error', rejectWrite);
+        output.once('finish', () => resolveWrite({ sizeBytes, tooLarge }));
+        output.on('drain', () => file.resume());
+        file.on('limit', () => {
+          tooLarge = true;
+          output.end();
+        });
+        file.on('data', (chunk) => {
+          sizeBytes += chunk.length;
+          if (tooLarge) return;
+          if (sizeBytes > format.maxBytes) {
+            tooLarge = true;
+            output.end();
+            return;
+          }
+          if (!output.write(chunk)) file.pause();
+        });
+        file.once('end', () => {
+          if (!output.writableEnded) output.end();
+        });
+      });
+      writePromise.catch(() => {});
+    });
+
+    parser.on('filesLimit', () => {
+      fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Only one file may be uploaded.'));
+    });
+    parser.on('fieldsLimit', () => {
+      fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Only the media kind field is allowed.'));
+    });
+    parser.on('partsLimit', () => {
+      fail(new MediaUploadError(400, 'INVALID_UPLOAD', 'Unexpected multipart fields.'));
+    });
+    parser.once('error', fail);
+    parser.once('close', async () => {
+      try {
+        const written = await writePromise;
+        if (parseError) throw parseError;
+        if (!upload || !written) {
+          throw new MediaUploadError(400, 'INVALID_UPLOAD', 'A file and kind are required.');
+        }
+        if (written.tooLarge) {
+          throw new MediaUploadError(413, 'FILE_TOO_LARGE', 'The selected file is too large.');
+        }
+        upload.sizeBytes = written.sizeBytes;
+        resolve(upload);
+      } catch (error) {
+        if (upload?.filePath) {
+          try {
+            await fs.promises.unlink(upload.filePath);
+          } catch (cleanupError) {
+            if (cleanupError.code !== 'ENOENT') console.error('Upload temp cleanup failed:', cleanupError);
+          }
+        }
+        reject(error);
+      }
+    });
+    req.once('error', fail);
+    req.pipe(parser);
+  });
+}
+
+async function removeTempFile(filePath) {
+  try {
+    await fs.promises.unlink(filePath);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
 
 async function createApp(overrides = {}) {
   const config = loadConfig(overrides);
@@ -42,40 +186,41 @@ async function createApp(overrides = {}) {
   }));
   app.use('/media/files', express.static(path.resolve(config.uploadDirectory)));
   app.post('/media/upload', async (req, res) => {
+    let upload;
     try {
       const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
       const user = match ? auth.getUserFromAccessToken(match[1]) : null;
       if (!user) return res.status(401).json({ code: 'UNAUTHENTICATED', message: 'Please log in to continue.' });
-      const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(req.headers['content-type'] || '');
-      if (!boundary) return res.status(400).json({ code: 'INVALID_MULTIPART', message: 'Use multipart/form-data.' });
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const body = Buffer.concat(chunks).toString('binary');
-      const delimiter = `--${boundary[1] || boundary[2]}`;
-      let kind;
-      let filename = 'upload.bin';
-      let file;
-      for (const part of body.split(delimiter)) {
-        const headerEnd = part.indexOf('\r\n\r\n');
-        if (headerEnd < 0) continue;
-        const headers = part.slice(0, headerEnd);
-        const value = part.slice(headerEnd + 4).replace(/\r\n--?$/, '');
-        if (/name="kind"/i.test(headers)) kind = value.trim();
-        if (/name="file"/i.test(headers)) {
-          filename = /filename="([^"]+)"/i.exec(headers)?.[1] || filename;
-          file = Buffer.from(value, 'binary');
+      upload = await receiveMediaUpload(req);
+      const stored = await market.uploadMedia({
+        user,
+        kind: upload.kind,
+        filePath: upload.filePath,
+        filename: upload.filename,
+      });
+      return res.status(201).json({
+        assetId: stored.id,
+        url: stored.url,
+        kind: upload.kind,
+        mimeType: upload.mimeType,
+        size: upload.sizeBytes,
+      });
+    } catch (error) {
+      const status = error instanceof MediaUploadError ? error.statusCode : 500;
+      const code = error instanceof MediaUploadError ? error.code : 'UPLOAD_FAILED';
+      const message = error instanceof MediaUploadError
+        ? error.message
+        : 'The file could not be uploaded.';
+      if (status === 500) console.error('Media upload failed:', error);
+      return res.status(status).json({ code, message });
+    } finally {
+      if (upload?.filePath) {
+        try {
+          await removeTempFile(upload.filePath);
+        } catch (error) {
+          console.error('Upload temp cleanup failed:', error);
         }
       }
-      if (!file || !kind) return res.status(400).json({ code: 'INVALID_UPLOAD', message: 'A file and kind are required.' });
-      const extension = path.extname(filename).toLowerCase();
-      const allowed = kind === 'IMAGE' ? ['.jpg', '.jpeg', '.png', '.webp'] : ['.mp4', '.mov'];
-      const max = kind === 'IMAGE' ? 5 * 1024 * 1024 : 100 * 1024 * 1024;
-      if (!allowed.includes(extension)) return res.status(415).json({ code: 'UNSUPPORTED_FORMAT', message: 'Use jpg, jpeg, png, webp, mp4, or mov.' });
-      if (file.length > max) return res.status(413).json({ code: 'FILE_TOO_LARGE', message: 'The selected file is too large.' });
-      return res.json(await market.uploadMedia({ user, kind, buffer: file, filename }));
-    } catch (error) {
-      console.error('Media upload failed:', error);
-      return res.status(500).json({ code: 'UPLOAD_FAILED', message: 'The file could not be uploaded.' });
     }
   });
   app.get('/api/status', (req, res) => res.json({ status: 'running', version: '1.1.0', timestamp: new Date().toISOString() }));

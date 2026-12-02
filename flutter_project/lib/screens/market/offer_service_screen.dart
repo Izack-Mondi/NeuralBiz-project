@@ -81,7 +81,11 @@ class _OfferServiceScreenState extends State<OfferServiceScreen> {
       final apiClient = context.read<ApiClient>();
       String? assetId;
       if (_videoFilePath != null) {
-        assetId = await apiClient.uploadVideoAndComplete(_videoFilePath!);
+        final uploaded = await apiClient.uploadMedia(
+          path: _videoFilePath!,
+          kind: 'VIDEO',
+        );
+        assetId = uploaded['assetId'] as String;
       }
       await apiClient.createServiceOffering(
         title: name,
