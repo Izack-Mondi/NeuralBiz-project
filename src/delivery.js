@@ -29,21 +29,21 @@ function getTransporter() {
 }
 
 function fromAddress() {
-  return process.env.MAIL_FROM || `Nexify <${process.env.SMTP_USER}>`;
+  return process.env.MAIL_FROM || `NeuralBiz <${process.env.SMTP_USER}>`;
 }
 
 function buildEmail({ destination, code, expiresInMinutes = 10 }) {
   return {
     from: fromAddress(),
     to: destination,
-    subject: `Your Nexify verification code: ${code}`,
+    subject: `Your NeuralBiz verification code: ${code}`,
     text:
-      `Your Nexify verification code is ${code}.\n\n` +
+      `Your NeuralBiz verification code is ${code}.\n\n` +
       `It expires in ${expiresInMinutes} minutes. ` +
       `If you didn't try to sign up, you can ignore this email.`,
     html:
       `<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto">` +
-      `<h2 style="color:#16a34a">Nexify</h2>` +
+      `<h2 style="color:#16a34a">NeuralBiz</h2>` +
       `<p>Your verification code is:</p>` +
       `<p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p>` +
       `<p>It expires in ${expiresInMinutes} minutes.</p>` +
