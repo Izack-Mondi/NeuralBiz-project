@@ -19,7 +19,7 @@ class AuthenticationScreen extends StatelessWidget {
             children: [
               const Spacer(),
 
-              // NEXIFY LOGO
+              // NEURALBIZ LOGO
               Container(
                 width: 78,
                 height: 78,
@@ -50,7 +50,7 @@ class AuthenticationScreen extends StatelessWidget {
 
               // TITLE
               const Text(
-                'Enter Nexify',
+                'Enter NeuralBiz',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 30,
@@ -218,7 +218,7 @@ class AuthenticationScreen extends StatelessWidget {
 
               // TERMS
               const Text(
-                'By continuing, you agree to Nexify’s Terms of Service '
+                'By continuing, you agree to NeuralBiz’s Terms of Service '
                 'and Privacy Policy.',
                 textAlign: TextAlign.center,
                 style: TextStyle(

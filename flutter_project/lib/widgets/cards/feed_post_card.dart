@@ -196,9 +196,12 @@ class FeedPostCard extends StatelessWidget {
       videoUrl: post.mediaUrl,
       postId: post.id,
       apiClient: context.read<ApiClient>(),
-      previewUrl: post.media?['previewUrl'] as String?,
+      previewUrl:
+          post.media?['hlsUrl'] as String? ??
+          post.media?['previewUrl'] as String?,
       thumbnailUrl: post.media?['thumbnailUrl'] as String? ?? post.thumbnailUrl,
       isActive: isActive,
+      startOnTap: true,
     );
   }
 

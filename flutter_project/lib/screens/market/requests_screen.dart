@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+
+import '../../models/listing.dart';
+
 import 'package:provider/provider.dart';
 
-import '../../data/api_client.dart';
 import '../../data/sale_request_repository.dart';
 import '../../models/sale_request.dart';
-import '../../widgets/feedback/nexify_empty_state.dart';
-import '../../widgets/feedback/nexify_error_state.dart';
-import '../../widgets/feedback/nexify_loading.dart';
-import '../../widgets/nexify_transitions.dart';
+import '../../widgets/feedback/neuralbiz_empty_state.dart';
+import '../../widgets/feedback/neuralbiz_error_state.dart';
+import '../../widgets/feedback/neuralbiz_loading.dart';
+import '../../widgets/neuralbiz_transitions.dart';
 import 'product_details_screen.dart';
 import 'request_a_product_screen.dart';
 
@@ -26,7 +28,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
   final _filters = const ['All Requests', 'Urgent', 'Nearby'];
   bool _isLoading = true;
   bool _hasError = false;
-  String? _loadErrorMessage;
+  Object? _loadError;
 
   @override
   void initState() {
@@ -44,7 +46,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
     setState(() {
       _isLoading = true;
       _hasError = false;
-      _loadErrorMessage = null;
+      _loadError = null;
     });
 
     try {
@@ -60,9 +62,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
       }
       setState(() {
         _hasError = true;
-        _loadErrorMessage = error is AppException
-            ? '${error.friendlyMessage} (${error.technicalCode})'
-            : error.toString();
+        _loadError = error;
       });
     } finally {
       if (mounted) {
@@ -109,18 +109,21 @@ class _RequestsScreenState extends State<RequestsScreen> {
           _buildSearch(),
           _buildFilters(),
           if (_isLoading)
-            _wrapContent(child: const Center(child: NexifyLoading()))
+            _wrapContent(child: const Center(child: NeuralBizLoading()))
           else if (_hasError)
             _wrapContent(
-              child: NexifyErrorState(
+              child: NeuralBizErrorState(
                 title: 'Unable to load requests',
-                message: _loadErrorMessage ?? 'Please check your connection and try again.',
+                message:
+                    _loadError?.toString() ??
+                    'Please check your connection and try again.',
+                technicalCode: 'SALE_REQUESTS_LOAD_FAILED',
                 onRetry: _loadRequests,
               ),
             )
           else if (_filteredRequests.isEmpty)
             _wrapContent(
-              child: NexifyEmptyState(
+              child: NeuralBizEmptyState(
                 title: 'No matching requests',
                 message: 'Try another search or post a new sale request.',
                 icon: Icons.search_off_outlined,
@@ -141,8 +144,37 @@ class _RequestsScreenState extends State<RequestsScreen> {
                     onTap: () {
                       Navigator.push(
                         context,
-                        NexifyTransitions.fadeSlide(
-                          ProductDetailsScreen(product: request.toLegacyMap()),
+                        NeuralBizTransitions.fadeSlide(
+                          ProductDetailsScreen(
+                            listing: Listing(
+                              id: request.id,
+                              type: ListingType.product,
+                              sector: Sector.business,
+                              category: request.category,
+                              title: request.title,
+                              description: request.description,
+                              price: double.tryParse(
+                                request.budget.replaceAll(
+                                  RegExp(r'[^0-9.]'),
+                                  '',
+                                ),
+                              ),
+                              priceNegotiable: true,
+                              priceUnit: null,
+                              quantityAvailable: request.quantity,
+                              county: request.location,
+                              location: request.location,
+                              imageUrls: const [],
+                              videoUrl: null,
+                              status: ListingStatus.active,
+                              owner: ListingOwner(
+                                id: request.requesterId,
+                                displayName: request.requesterName,
+                              ),
+                              createdAt: request.createdAt,
+                              updatedAt: request.createdAt,
+                            ),
+                          ),
                           horizontal: true,
                         ),
                       );
@@ -296,7 +328,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
       onPressed: () {
         Navigator.push(
           context,
-          NexifyTransitions.fadeSlide(
+          NeuralBizTransitions.fadeSlide(
             const RequestAProductScreen(),
             horizontal: true,
           ),

@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 
-class SellerProfileScreen extends StatelessWidget {
-  final Map<String, dynamic> product;
+import '../../models/listing.dart';
 
-  const SellerProfileScreen({
-    super.key,
-    required this.product,
-  });
+class SellerProfileScreen extends StatelessWidget {
+  final Listing listing;
+
+  const SellerProfileScreen({super.key, required this.listing});
 
   @override
   Widget build(BuildContext context) {
-    final seller = product['seller'] ?? 'Seller';
-    final location = product['location'] ?? 'Location unavailable';
+    final seller = listing.owner.displayName;
+    final location = listing.location;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -26,17 +25,11 @@ class SellerProfileScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildProfileHeader(
-                      seller,
-                      location,
-                    ),
+                    _buildProfileHeader(seller, location),
 
                     _buildSellerStats(),
 
-                    _buildAboutSection(
-                      seller,
-                      location,
-                    ),
+                    _buildAboutSection(seller, location),
 
                     _buildProductsSection(),
 
@@ -57,12 +50,7 @@ class SellerProfileScreen extends StatelessWidget {
 
   Widget _buildTopBar(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        10,
-        8,
-        10,
-        8,
-      ),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       child: Row(
         children: [
           IconButton(
@@ -91,11 +79,7 @@ class SellerProfileScreen extends StatelessWidget {
 
           IconButton(
             onPressed: () {},
-            icon: const Icon(
-              Icons.more_horiz,
-              color: Colors.white,
-              size: 27,
-            ),
+            icon: const Icon(Icons.more_horiz, color: Colors.white, size: 27),
           ),
         ],
       ),
@@ -106,17 +90,9 @@ class SellerProfileScreen extends StatelessWidget {
   // PROFILE HEADER
   // ==========================================================
 
-  Widget _buildProfileHeader(
-    String seller,
-    String location,
-  ) {
+  Widget _buildProfileHeader(String seller, String location) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        20,
-        18,
-        20,
-        0,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       child: Column(
         children: [
           Center(
@@ -125,17 +101,10 @@ class SellerProfileScreen extends StatelessWidget {
               height: 105,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF22C55E),
-                  width: 2,
-                ),
+                border: Border.all(color: const Color(0xFF22C55E), width: 2),
                 color: const Color(0xFF18231C),
               ),
-              child: const Icon(
-                Icons.person,
-                color: Colors.white,
-                size: 55,
-              ),
+              child: const Icon(Icons.person, color: Colors.white, size: 55),
             ),
           ),
 
@@ -158,11 +127,7 @@ class SellerProfileScreen extends StatelessWidget {
 
               const SizedBox(width: 7),
 
-              const Icon(
-                Icons.verified,
-                color: Color(0xFF22C55E),
-                size: 21,
-              ),
+              const Icon(Icons.verified, color: Color(0xFF22C55E), size: 21),
             ],
           ),
 
@@ -181,10 +146,7 @@ class SellerProfileScreen extends StatelessWidget {
 
               Text(
                 location,
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 13,
-                ),
+                style: const TextStyle(color: Colors.white54, fontSize: 13),
               ),
             ],
           ),
@@ -192,7 +154,7 @@ class SellerProfileScreen extends StatelessWidget {
           const SizedBox(height: 18),
 
           const Text(
-            'Verified Nexify Seller',
+            'Verified NeuralBiz Seller',
             style: TextStyle(
               color: Color(0xFF22C55E),
               fontSize: 13,
@@ -208,26 +170,16 @@ class SellerProfileScreen extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () {},
                   style: OutlinedButton.styleFrom(
-                    foregroundColor:
-                        const Color(0xFF22C55E),
-                    side: const BorderSide(
-                      color: Color(0xFF22C55E),
-                    ),
-                    minimumSize: const Size(
-                      0,
-                      48,
-                    ),
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(13),
+                    foregroundColor: const Color(0xFF22C55E),
+                    side: const BorderSide(color: Color(0xFF22C55E)),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
                     ),
                   ),
                   child: const Text(
                     'Follow',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -238,24 +190,16 @@ class SellerProfileScreen extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () {},
                   style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        const Color(0xFF22C55E),
+                    backgroundColor: const Color(0xFF22C55E),
                     foregroundColor: Colors.black,
-                    minimumSize: const Size(
-                      0,
-                      48,
-                    ),
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(13),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
                     ),
                   ),
                   child: const Text(
                     'Message',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -272,49 +216,26 @@ class SellerProfileScreen extends StatelessWidget {
 
   Widget _buildSellerStats() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(
-        20,
-        24,
-        20,
-        0,
-      ),
-      padding: const EdgeInsets.symmetric(
-        vertical: 18,
-      ),
+      margin: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      padding: const EdgeInsets.symmetric(vertical: 18),
       decoration: BoxDecoration(
         color: const Color(0xFF0A0F1C),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color: Colors.white.withValues(
-            alpha: 0.07,
-          ),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: const Row(
         children: [
           Expanded(
-            child: _StatItem(
-              value: '24',
-              label: 'Listings',
-            ),
+            child: _StatItem(value: '24', label: 'Listings'),
           ),
           Expanded(
-            child: _StatItem(
-              value: '4.8',
-              label: 'Rating',
-            ),
+            child: _StatItem(value: '4.8', label: 'Rating'),
           ),
           Expanded(
-            child: _StatItem(
-              value: '120',
-              label: 'Reviews',
-            ),
+            child: _StatItem(value: '120', label: 'Reviews'),
           ),
           Expanded(
-            child: _StatItem(
-              value: '96%',
-              label: 'Response',
-            ),
+            child: _StatItem(value: '96%', label: 'Response'),
           ),
         ],
       ),
@@ -325,20 +246,11 @@ class SellerProfileScreen extends StatelessWidget {
   // ABOUT
   // ==========================================================
 
-  Widget _buildAboutSection(
-    String seller,
-    String location,
-  ) {
+  Widget _buildAboutSection(String seller, String location) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        20,
-        25,
-        20,
-        0,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 25, 20, 0),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'About',
@@ -352,9 +264,9 @@ class SellerProfileScreen extends StatelessWidget {
           const SizedBox(height: 9),
 
           Text(
-            '$seller is a verified Nexify seller based in '
+            '$seller is a verified NeuralBiz seller based in '
             '$location. This seller can connect with buyers '
-            'through Nexify and provide products, pricing, '
+            'through NeuralBiz and provide products, pricing, '
             'availability and delivery information.',
             style: const TextStyle(
               color: Colors.white60,
@@ -373,15 +285,9 @@ class SellerProfileScreen extends StatelessWidget {
 
   Widget _buildProductsSection() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        20,
-        27,
-        20,
-        0,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 27, 20, 0),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -411,8 +317,8 @@ class SellerProfileScreen extends StatelessWidget {
 
           _buildProductPreview(
             'Current Listing',
-            product['price'] ?? 'Price unavailable',
-            product['unit'] ?? '',
+            listing.price == null ? 'Price negotiable' : 'KSh ${listing.price}',
+            listing.priceUnit ?? '',
           ),
 
           const SizedBox(height: 10),
@@ -427,21 +333,13 @@ class SellerProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildProductPreview(
-    String title,
-    String price,
-    String unit,
-  ) {
+  Widget _buildProductPreview(String title, String price, String unit) {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: const Color(0xFF0A0F1C),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: Colors.white.withValues(
-            alpha: 0.07,
-          ),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: Row(
         children: [
@@ -450,8 +348,7 @@ class SellerProfileScreen extends StatelessWidget {
             height: 58,
             decoration: BoxDecoration(
               color: const Color(0xFF16351F),
-              borderRadius:
-                  BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
               Icons.shopping_bag_outlined,
@@ -464,14 +361,12 @@ class SellerProfileScreen extends StatelessWidget {
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
                   maxLines: 1,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
@@ -482,9 +377,7 @@ class SellerProfileScreen extends StatelessWidget {
                 const SizedBox(height: 5),
 
                 Text(
-                  unit.isNotEmpty
-                      ? '$price $unit'
-                      : price,
+                  unit.isNotEmpty ? '$price $unit' : price,
                   style: const TextStyle(
                     color: Color(0xFF22C55E),
                     fontSize: 13,
@@ -495,10 +388,7 @@ class SellerProfileScreen extends StatelessWidget {
             ),
           ),
 
-          const Icon(
-            Icons.chevron_right,
-            color: Colors.white54,
-          ),
+          const Icon(Icons.chevron_right, color: Colors.white54),
         ],
       ),
     );
@@ -513,10 +403,7 @@ class _StatItem extends StatelessWidget {
   final String value;
   final String label;
 
-  const _StatItem({
-    required this.value,
-    required this.label,
-  });
+  const _StatItem({required this.value, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -535,10 +422,7 @@ class _StatItem extends StatelessWidget {
 
         Text(
           label,
-          style: const TextStyle(
-            color: Colors.white54,
-            fontSize: 11,
-          ),
+          style: const TextStyle(color: Colors.white54, fontSize: 11),
         ),
       ],
     );

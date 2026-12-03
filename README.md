@@ -47,7 +47,7 @@ The server runs at `http://localhost:3000`:
 - Health check: `/health`
 - Status: `/api/status`
 
-The SQLite database is created automatically at `DATABASE_PATH` (default `./data/nexify.db`) and migrated on startup.
+The SQLite database is created automatically at `DATABASE_PATH` (default `./data/neuralbiz.db`) and migrated on startup.
 
 **Verification codes:** email codes are sent over SMTP when `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are set in `.env`. Check your settings with `node scripts/test-email.js you@example.com`. If SMTP isn't set (development only), codes are printed in the server console. There is no SMS provider yet, so phone codes also print in the console; plug one in with `setSender()` in `src/delivery.js`.
 
@@ -58,7 +58,7 @@ Run the tests with `npm test`.
 ```bash
 cd flutter_project
 flutter pub get
-flutter run --dart-define=NEXIFY_API_URL=http://<backend-address>:3000/graphql
+flutter run --dart-define=NEURALBIZ_API_URL=http://<backend-address>:3000/graphql
 ```
 
 Use `http://10.0.2.2:3000/graphql` for the Android emulator, or your computer's local network IP for a physical phone.

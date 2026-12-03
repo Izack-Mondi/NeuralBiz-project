@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../widgets/nexify_collapsing_scroll_view.dart';
+import '../../widgets/neuralbiz_collapsing_scroll_view.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,7 +20,7 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: Colors.black,
       body: SafeArea(
         bottom: false,
-        child: NexifyCollapsingScrollView(
+        child: NeuralBizCollapsingScrollView(
           header: Column(
             children: [_buildTopBar(), _buildFeedTabs(), _buildCategories()],
           ),
@@ -54,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: 30),
               child: const Text(
-                'Search anything on Nexify...',
+                'Search anything on NeuralBiz...',
                 style: TextStyle(
                   color: Color(0xFF85878D),
                   fontSize: 18,
@@ -213,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
         _buildPost(
           imagePath: 'assets/images/business.png',
-          creatorName: 'Nexify Business',
+          creatorName: 'NeuralBiz Business',
           creatorDescription: 'Small Business • Nairobi, Kenya',
           category: 'Business',
           caption:
@@ -222,8 +222,8 @@ class _HomeScreenState extends State<HomeScreen> {
           likes: '5.7K',
           comments: '218',
           shares: '892',
-          hashtags: ['#Business', '#Nexify', '#Opportunities'],
-          sound: 'Original sound - Nexify Business',
+          hashtags: ['#Business', '#NeuralBiz', '#Opportunities'],
+          sound: 'Original sound - NeuralBiz Business',
         ),
       ],
     );

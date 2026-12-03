@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/auth_controller.dart';
-import '../../widgets/nexify_transitions.dart';
+import '../../widgets/neuralbiz_transitions.dart';
 import '../app_shell.dart';
 import '../auth/authentication_screen.dart';
 
@@ -57,7 +57,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     // ------------------------------------------------------------
-    // NEXIFY NAME ANIMATION
+    // NEURALBIZ NAME ANIMATION
     // ------------------------------------------------------------
 
     _nameFade = CurvedAnimation(
@@ -120,7 +120,7 @@ class _SplashScreenState extends State<SplashScreen>
         : const AuthenticationScreen();
     Navigator.pushReplacement(
       context,
-      NexifyTransitions.fadeSlide(destination),
+      NeuralBizTransitions.fadeSlide(destination),
     );
   }
 
@@ -146,7 +146,7 @@ class _SplashScreenState extends State<SplashScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               // --------------------------------------------------
-              // NEXIFY LOGO
+              // NEURALBIZ LOGO
               // --------------------------------------------------
 
               FadeTransition(
@@ -190,14 +190,14 @@ class _SplashScreenState extends State<SplashScreen>
               const SizedBox(height: 28),
 
               // --------------------------------------------------
-              // NEXIFY NAME
+              // NEURALBIZ NAME
               // --------------------------------------------------
               FadeTransition(
                 opacity: _nameFade,
                 child: SlideTransition(
                   position: _nameSlide,
                   child: const Text(
-                    'Nexify',
+                    'NeuralBiz',
                     style: TextStyle(
                       fontSize: 38,
                       fontWeight: FontWeight.w800,

@@ -107,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Access your Nexify account and continue connecting with opportunities.',
+                  'Access your NeuralBiz account and continue connecting with opportunities.',
                   style: TextStyle(
                     fontSize: 15,
                     height: 1.5,

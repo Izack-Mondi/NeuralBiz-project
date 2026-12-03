@@ -35,6 +35,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     'Ghana',
     'Eritrea',
     'Burundi',
+    'Morroco',
+    'Ethiopia',
+
   ];
 
   final Map<String, List<String>> _locations = {
@@ -201,7 +204,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 const SizedBox(height: 12),
                 const Center(
                   child: Text(
-                    'Tell us a little about yourself so Nexify can personalize your experience.',
+                    'Tell us a little about yourself so NeuralBiz can personalize your experience.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
@@ -394,14 +397,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   runSpacing: 10,
                   children:
                       [
-                        'Farming',
+                        'Agriculture',
                         'Business',
-                        'Logistics',
-                        'Agri-Tech',
-                        'Supply Chain',
-                        'Food Processing',
-                        'Sustainability',
-                        'Finance',
+                          
+                                                                  
                       ].map((interest) {
                         final selected = _selectedInterests.contains(interest);
                         return ChoiceChip(

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/nexify_colors.dart';
-import '../../core/theme/nexify_radius.dart';
-import '../../core/theme/nexify_typography.dart';
-import '../common/nexify_avatar.dart';
-import 'nexify_card.dart';
+import '../../core/theme/neuralbiz_colors.dart';
+import '../../core/theme/neuralbiz_radius.dart';
+import '../../core/theme/neuralbiz_typography.dart';
+import '../common/neuralbiz_avatar.dart';
+import 'neuralbiz_card.dart';
 
 class ConnectionCard extends StatelessWidget {
   const ConnectionCard({
@@ -20,21 +20,21 @@ class ConnectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NexifyCard(
+    return NeuralBizCard(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(NexifyRadius.lg),
+      borderRadius: BorderRadius.circular(NeuralBizRadius.lg),
       child: Row(
         children: [
-          NexifyAvatar(label: name),
+          NeuralBizAvatar(label: name),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: NexifyTypography.titleMedium.copyWith(color: NexifyColors.textPrimary)),
+                Text(name, style: NeuralBizTypography.titleMedium.copyWith(color: NeuralBizColors.textPrimary)),
                 if (role != null && role!.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(role!, style: NexifyTypography.bodySmall.copyWith(color: NexifyColors.textSecondary)),
+                  Text(role!, style: NeuralBizTypography.bodySmall.copyWith(color: NeuralBizColors.textSecondary)),
                 ],
               ],
             ),

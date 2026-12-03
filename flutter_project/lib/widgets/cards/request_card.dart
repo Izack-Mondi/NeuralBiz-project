@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/nexify_colors.dart';
-import '../../core/theme/nexify_radius.dart';
-import '../../core/theme/nexify_typography.dart';
-import 'nexify_card.dart';
+import '../../core/theme/neuralbiz_colors.dart';
+import '../../core/theme/neuralbiz_radius.dart';
+import '../../core/theme/neuralbiz_typography.dart';
+import 'neuralbiz_card.dart';
 
 class RequestCard extends StatelessWidget {
   const RequestCard({
@@ -21,9 +21,9 @@ class RequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NexifyCard(
+    return NeuralBizCard(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(NexifyRadius.lg),
+      borderRadius: BorderRadius.circular(NeuralBizRadius.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -31,16 +31,16 @@ class RequestCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: NexifyColors.brandPrimary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(NexifyRadius.pill),
+                color: NeuralBizColors.brandPrimary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(NeuralBizRadius.pill),
               ),
-              child: Text(badge!, style: NexifyTypography.labelMedium.copyWith(color: NexifyColors.brandPrimary)),
+              child: Text(badge!, style: NeuralBizTypography.labelMedium.copyWith(color: NeuralBizColors.brandPrimary)),
             ),
           const SizedBox(height: 10),
-          Text(title, style: NexifyTypography.titleMedium.copyWith(color: NexifyColors.textPrimary)),
+          Text(title, style: NeuralBizTypography.titleMedium.copyWith(color: NeuralBizColors.textPrimary)),
           if (subtitle != null && subtitle!.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(subtitle!, style: NexifyTypography.bodyMedium.copyWith(color: NexifyColors.textSecondary)),
+            Text(subtitle!, style: NeuralBizTypography.bodyMedium.copyWith(color: NeuralBizColors.textSecondary)),
           ],
         ],
       ),

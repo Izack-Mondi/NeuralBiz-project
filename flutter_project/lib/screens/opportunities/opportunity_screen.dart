@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../widgets/nexify_collapsing_scroll_view.dart';
+import '../../widgets/neuralbiz_collapsing_scroll_view.dart';
 
 class OpportunityScreen extends StatefulWidget {
   const OpportunityScreen({super.key});
@@ -24,7 +24,7 @@ class _OpportunityScreenState extends State<OpportunityScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: SafeArea(
-        child: NexifyCollapsingScrollView(
+        child: NeuralBizCollapsingScrollView(
           header: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: Column(

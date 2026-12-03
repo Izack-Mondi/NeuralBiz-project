@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../widgets/media_picker.dart';
 
 class RequestAProductScreen extends StatefulWidget {
@@ -16,7 +17,8 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _availabilityController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _customCategoryController = TextEditingController();
+  final TextEditingController _customCategoryController =
+      TextEditingController();
 
   String _selectedCategory = 'Farm Produce';
   bool _showCustomCategory = false;
@@ -55,8 +57,8 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
     final description = _descriptionController.text.trim();
     final selectedCategory = _selectedCategory == 'Other'
         ? (_customCategoryController.text.trim().isNotEmpty
-            ? _customCategoryController.text.trim()
-            : 'Other')
+              ? _customCategoryController.text.trim()
+              : 'Other')
         : _selectedCategory;
 
     final request = {
@@ -100,7 +102,11 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 21),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 21,
+          ),
         ),
         title: const Text(
           'Request a product',
@@ -167,18 +173,19 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                   },
                 ),
                 if (_showCustomCategory) ...[
-                 const SizedBox(height: 18),
-                 _buildLabel('Custom product category'),
-                 const SizedBox(height: 8),
-                 _buildTextField(
-                   controller: _customCategoryController,
-                   hintText: 'e.g. Greenhouse equipment',
-                   icon: Icons.edit_outlined,
-                   validator: (value) => _selectedCategory == 'Other' &&
-                           (value == null || value.trim().isEmpty)
-                       ? 'Please enter a custom category.'
-                       : null,
-                 ),
+                  const SizedBox(height: 18),
+                  _buildLabel('Custom product category'),
+                  const SizedBox(height: 8),
+                  _buildTextField(
+                    controller: _customCategoryController,
+                    hintText: 'e.g. Greenhouse equipment',
+                    icon: Icons.edit_outlined,
+                    validator: (value) =>
+                        _selectedCategory == 'Other' &&
+                            (value == null || value.trim().isEmpty)
+                        ? 'Please enter a custom category.'
+                        : null,
+                  ),
                 ],
                 const SizedBox(height: 18),
                 Row(
@@ -243,14 +250,20 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                     fillColor: const Color(0xFF0A0F1C),
                     hintText: 'Describe quality, quantity, preferred packaging or any special requirements.',
                     hintStyle: const TextStyle(color: Color(0xFF6B7280)),
-                    prefixIcon: const Icon(Icons.description_outlined, color: Color(0xFF8B95A5)),
+                    prefixIcon: const Icon(
+                      Icons.description_outlined,
+                      color: Color(0xFF8B95A5),
+                    ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide: const BorderSide(color: Color(0xFF182131)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Color(0xFF22C55E), width: 1.3),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF22C55E),
+                        width: 1.3,
+                      ),
                     ),
                     contentPadding: const EdgeInsets.all(16),
                   ),
@@ -325,7 +338,9 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
-                _referenceImagePath == null ? Icons.add_photo_alternate_outlined : Icons.image_outlined,
+                _referenceImagePath == null
+                    ? Icons.add_photo_alternate_outlined
+                    : Icons.image_outlined,
                 color: const Color(0xFF22C55E),
                 size: 26,
               ),
@@ -336,7 +351,9 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _referenceImagePath == null ? 'Add reference photo (optional)' : 'Reference photo selected',
+                    _referenceImagePath == null
+                        ? 'Add reference photo (optional)'
+                        : 'Reference photo selected',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -348,10 +365,7 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                     _referenceImagePath == null
                         ? 'Include an image of the product or item you need.'
                         : 'Tap to replace the selected image.',
-                    style: const TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
-                    ),
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
                   ),
                 ],
               ),
@@ -403,7 +417,10 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: Color(0xFFEF4444)),
         ),
-        contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: 16,
+          horizontal: 14,
+        ),
       ),
     );
   }
@@ -428,10 +445,7 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
           icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white70),
           style: const TextStyle(color: Colors.white, fontSize: 14),
           items: items.map((item) {
-            return DropdownMenuItem<String>(
-              value: item,
-              child: Text(item),
-            );
+            return DropdownMenuItem<String>(value: item, child: Text(item));
           }).toList(),
           onChanged: onChanged,
         ),

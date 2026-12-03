@@ -1,44 +1,77 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../data/api_client.dart';
+
 class LazyVideoPlayer extends StatefulWidget {
-  final String videoUrl;
+  final String? videoUrl;
+  final String? postId;
+  final String? previewUrl;
   final String? thumbnailUrl;
   final double height;
+  final bool isActive;
+  final bool startOnTap;
+  final ApiClient? apiClient;
 
   const LazyVideoPlayer({
     super.key,
-    required this.videoUrl,
+    this.videoUrl,
+    this.postId,
+    this.previewUrl,
     this.thumbnailUrl,
     this.height = 300,
+    this.isActive = true,
+    this.startOnTap = false,
+    this.apiClient,
   });
 
   @override
   State<LazyVideoPlayer> createState() => _LazyVideoPlayerState();
 }
 
-class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
+class _LazyVideoPlayerState extends State<LazyVideoPlayer>
+    with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   bool _isInitialized = false;
   bool _isPlaying = false;
   bool _isMuted = true;
   bool _hasError = false;
+  bool _isInitializing = false;
+  Timer? _loadingTimer;
+  bool _showLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _initializeVideo();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.isActive && !widget.startOnTap) _initializeVideo();
   }
 
   Future<void> _initializeVideo() async {
+    if (_isInitializing || _controller != null || !widget.isActive) return;
+    _isInitializing = true;
+    _loadingTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted && _isInitializing) setState(() => _showLoading = true);
+    });
     try {
-      _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+      final url = await _resolveVideoUrl();
+      if (!mounted || !widget.isActive || url == null) return;
+      _controller = VideoPlayerController.networkUrl(
+        Uri.parse(url),
+        formatHint: url.contains('.m3u8') ? VideoFormat.hls : null,
+      );
       await _controller!.initialize();
       await _controller!.setVolume(_isMuted ? 0 : 1);
-      
+      await _controller!.setLooping(true);
+      await _controller!.play();
+
       if (mounted) {
         setState(() {
           _isInitialized = true;
+          _isPlaying = true;
+          _showLoading = false;
         });
       }
     } catch (e) {
@@ -47,13 +80,72 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
           _hasError = true;
         });
       }
+    } finally {
+      _loadingTimer?.cancel();
+      _loadingTimer = null;
+      _isInitializing = false;
+      if (mounted) {
+        setState(() => _showLoading = false);
+      }
+    }
+  }
+
+  Future<String?> _resolveVideoUrl() async {
+    if (widget.postId != null && widget.apiClient != null) {
+      try {
+        final playback = await widget.apiClient!.playback(
+          postId: widget.postId!,
+        );
+        final hlsUrl = playback['hlsUrl'] as String?;
+        if (hlsUrl != null && hlsUrl.isNotEmpty) return hlsUrl;
+      } catch (_) {
+        // Fall back to the feed preview when playback is unavailable.
+      }
+    }
+    return widget.previewUrl ?? widget.videoUrl;
+  }
+
+  @override
+  void didUpdateWidget(covariant LazyVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.postId != widget.postId ||
+        oldWidget.videoUrl != widget.videoUrl) {
+      _disposeController();
+      _hasError = false;
+      _isInitialized = false;
+      if (widget.isActive && !widget.startOnTap) _initializeVideo();
+      return;
+    }
+    if (oldWidget.isActive && !widget.isActive) {
+      _disposeController();
+      if (mounted) setState(() => _isPlaying = false);
+    } else if (!oldWidget.isActive && widget.isActive) {
+      if (!widget.startOnTap) _initializeVideo();
     }
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _loadingTimer?.cancel();
+    _disposeController();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.isActive) {
+      _initializeVideo();
+    } else if (state != AppLifecycleState.resumed) {
+      _controller?.pause();
+      if (mounted) setState(() => _isPlaying = false);
+    }
+  }
+
+  void _disposeController() {
+    _controller?.dispose();
+    _controller = null;
+    _isInitialized = false;
   }
 
   void _togglePlayPause() {
@@ -70,6 +162,14 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
     });
   }
 
+  void _handlePlayPressed() {
+    if (_controller == null && widget.isActive) {
+      _initializeVideo();
+    } else {
+      _togglePlayPause();
+    }
+  }
+
   void _toggleMute() {
     if (_controller == null || !_isInitialized) return;
 
@@ -83,7 +183,6 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
   Widget build(BuildContext context) {
     return Container(
       height: widget.height,
-      margin: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
         color: const Color(0xFF111214),
         borderRadius: BorderRadius.circular(12),
@@ -101,7 +200,16 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
     }
 
     if (!_isInitialized) {
-      return _buildThumbnail();
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildThumbnail(),
+          if (_showLoading)
+            const Center(
+              child: CircularProgressIndicator(color: Color(0xFF22C55E)),
+            ),
+        ],
+      );
     }
 
     return Stack(
@@ -124,9 +232,9 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (widget.thumbnailUrl != null)
+        if (widget.thumbnailUrl case final thumbnailUrl?)
           Image.network(
-            widget.thumbnailUrl!,
+            thumbnailUrl,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) {
               return _buildPlaceholder();
@@ -152,7 +260,7 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
   Widget _buildPlayButton() {
     return Center(
       child: GestureDetector(
-        onTap: _togglePlayPause,
+        onTap: _handlePlayPressed,
         child: Container(
           decoration: BoxDecoration(
             color: Colors.black.withValues(alpha: 0.3),
@@ -174,9 +282,7 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
       children: [
         GestureDetector(
           onTap: _togglePlayPause,
-          child: Container(
-            color: Colors.transparent,
-          ),
+          child: Container(color: Colors.transparent),
         ),
         if (!_isPlaying) _buildPlayButton(),
         Positioned(
@@ -214,10 +320,7 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
                 final duration = value.duration;
                 return Text(
                   '${_formatDuration(position)} / ${_formatDuration(duration)}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
                 );
               },
             ),
@@ -231,9 +334,9 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (widget.thumbnailUrl != null)
+        if (widget.thumbnailUrl case final thumbnailUrl?)
           Image.network(
-            widget.thumbnailUrl!,
+            thumbnailUrl,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) {
               return _buildPlaceholder();
@@ -247,18 +350,11 @@ class _LazyVideoPlayerState extends State<LazyVideoPlayer> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.error_outline,
-                  color: Colors.white,
-                  size: 40,
-                ),
+                Icon(Icons.error_outline, color: Colors.white, size: 40),
                 SizedBox(height: 8),
                 Text(
                   'Video unavailable',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: Colors.white, fontSize: 14),
                 ),
               ],
             ),

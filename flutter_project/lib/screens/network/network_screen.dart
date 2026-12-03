@@ -1,8 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
-import '../../widgets/feedback/nexify_empty_state.dart';
-import '../../widgets/feedback/nexify_error_state.dart';
-import '../../widgets/feedback/nexify_loading.dart';
+import '../../widgets/feedback/neuralbiz_empty_state.dart';
+import '../../widgets/feedback/neuralbiz_error_state.dart';
+import '../../widgets/feedback/neuralbiz_loading.dart';
 
 class NetworkScreen extends StatefulWidget {
   const NetworkScreen({super.key});
@@ -100,7 +100,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 21),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 21,
+          ),
           tooltip: 'Back',
         ),
         title: const Text(
@@ -126,7 +130,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xFF0A0F1C),
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.07),
+                  ),
                 ),
                 child: const Row(
                   children: [
@@ -136,10 +142,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       child: Text(
                         'Search users by name, username, skills, sector, location...',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: Colors.white54, fontSize: 13),
                       ),
                     ),
                   ],
@@ -158,14 +161,15 @@ class _NetworkScreenState extends State<NetworkScreen> {
               if (_isLoading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: NexifyLoading(size: 32)),
+                  child: Center(child: NeuralBizLoading(size: 32)),
                 )
               else if (_hasLoadError)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: NexifyErrorState(
+                  child: NeuralBizErrorState(
                     title: 'Network suggestions are unavailable',
-                    message: 'We could not load your network suggestions (LOCAL_NETWORK_UNAVAILABLE).',
+                    message: 'We could not load your network suggestions.',
+                    technicalCode: 'LOCAL_NETWORK_UNAVAILABLE',
                     onRetry: _retryLoad,
                   ),
                 )
@@ -175,9 +179,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 if (connections.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
-                    child: NexifyEmptyState(
+                    child: NeuralBizEmptyState(
                       title: 'No connections yet',
-                      message: 'Your Nexify connections will appear here.',
+                      message: 'Your NeuralBiz connections will appear here.',
                       icon: Icons.people_outline,
                     ),
                   )
@@ -189,7 +193,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 if (pending.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
-                    child: NexifyEmptyState(
+                    child: NeuralBizEmptyState(
                       title: 'No pending requests',
                       message: 'New connection requests will appear here.',
                       icon: Icons.schedule_outlined,
@@ -203,7 +207,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 if (suggested.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
-                    child: NexifyEmptyState(
+                    child: NeuralBizEmptyState(
                       title: 'No suggestions right now',
                       message: 'Try checking back later for new people to connect with.',
                       icon: Icons.person_add_alt_1_outlined,
@@ -247,7 +251,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
     );
   }
 
-  Widget _buildProfileList(List<Map<String, dynamic>> items, {required bool isConnection}) {
+  Widget _buildProfileList(
+    List<Map<String, dynamic>> items, {
+    required bool isConnection,
+  }) {
     return SizedBox(
       height: 180,
       child: ListView.separated(
@@ -303,18 +310,12 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 const SizedBox(height: 4),
                 Text(
                   item['role'],
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   item['location'],
-                  style: const TextStyle(
-                    color: Colors.white38,
-                    fontSize: 11,
-                  ),
+                  style: const TextStyle(color: Colors.white38, fontSize: 11),
                 ),
                 const SizedBox(height: 10),
                 if (isConnection)
@@ -354,7 +355,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   color: const Color(0xFF22C55E).withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.person, color: Color(0xFF22C55E), size: 20),
+                child: const Icon(
+                  Icons.person,
+                  color: Color(0xFF22C55E),
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -425,7 +430,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   color: const Color(0xFF22C55E).withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.person_outline, color: Color(0xFF22C55E), size: 20),
+                child: const Icon(
+                  Icons.person_outline,
+                  color: Color(0xFF22C55E),
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -501,7 +510,11 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   color: const Color(0xFF22C55E).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.groups_outlined, color: Color(0xFF22C55E), size: 20),
+                child: const Icon(
+                  Icons.groups_outlined,
+                  color: Color(0xFF22C55E),
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

@@ -173,7 +173,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
                 const SizedBox(height: 12),
                 const Center(
                   child: Text(
-                    'Create a strong password to keep your Nexify account secure.',
+                    'Create a strong password to keep your NeuralBiz account secure.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,

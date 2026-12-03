@@ -1,34 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/nexify_colors.dart';
-import '../../core/theme/nexify_radius.dart';
-import '../../core/theme/nexify_typography.dart';
-import 'nexify_card.dart';
+import '../../core/theme/neuralbiz_colors.dart';
+import '../../core/theme/neuralbiz_radius.dart';
+import '../../core/theme/neuralbiz_typography.dart';
+import '../../models/listing.dart';
+import 'neuralbiz_card.dart';
 
 class ProductCard extends StatelessWidget {
-  const ProductCard({
-    super.key,
-    required this.name,
-    required this.price,
-    this.onTap,
-    this.imageUrl,
-    this.location,
-    this.tag,
-  });
+  const ProductCard({super.key, required this.listing, this.onTap});
 
-  final String name;
-  final String price;
+  final Listing listing;
   final VoidCallback? onTap;
-  final String? imageUrl;
-  final String? location;
-  final String? tag;
 
   @override
   Widget build(BuildContext context) {
-    return NexifyCard(
+    return NeuralBizCard(
       onTap: onTap,
       padding: EdgeInsets.zero,
-      borderRadius: BorderRadius.circular(NexifyRadius.lg),
+      borderRadius: BorderRadius.circular(NeuralBizRadius.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -36,17 +25,25 @@ class ProductCard extends StatelessWidget {
             height: 120,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: NexifyColors.backgroundElevated,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(NexifyRadius.lg)),
-              image: imageUrl != null && imageUrl!.isNotEmpty
+              color: NeuralBizColors.backgroundElevated,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(NeuralBizRadius.lg),
+              ),
+              image: listing.imageUrls.isNotEmpty
                   ? DecorationImage(
-                      image: NetworkImage(imageUrl!),
+                      image: NetworkImage(listing.imageUrls.first),
                       fit: BoxFit.cover,
                     )
                   : null,
             ),
-            child: imageUrl == null || imageUrl!.isEmpty
-                ? const Center(child: Icon(Icons.image_outlined, size: 28, color: NexifyColors.textMuted))
+            child: listing.imageUrls.isEmpty
+                ? const Center(
+                    child: Icon(
+                      Icons.image_outlined,
+                      size: 28,
+                      color: NeuralBizColors.textMuted,
+                    ),
+                  )
                 : null,
           ),
           Padding(
@@ -54,25 +51,56 @@ class ProductCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (tag != null && tag!.isNotEmpty)
+                if (listing.category.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: NexifyColors.successSoft,
+                      color: NeuralBizColors.successSoft,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      tag!,
-                      style: NexifyTypography.labelMedium.copyWith(color: NexifyColors.brandPrimary),
+                      listing.category,
+                      style: NeuralBizTypography.labelMedium.copyWith(
+                        color: NeuralBizColors.brandPrimary,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 10),
-                Text(name, style: NexifyTypography.titleMedium.copyWith(color: NexifyColors.textPrimary)),
+                Text(
+                  listing.title,
+                  style: NeuralBizTypography.titleMedium.copyWith(
+                    color: NeuralBizColors.textPrimary,
+                  ),
+                ),
                 const SizedBox(height: 6),
-                if (location != null && location!.isNotEmpty)
-                  Text(location!, style: NexifyTypography.bodySmall.copyWith(color: NexifyColors.textSecondary)),
+                Text(
+                  listing.owner.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: NeuralBizTypography.bodySmall.copyWith(
+                    color: NeuralBizColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (listing.location.isNotEmpty)
+                  Text(
+                    listing.location,
+                    style: NeuralBizTypography.bodySmall.copyWith(
+                      color: NeuralBizColors.textSecondary,
+                    ),
+                  ),
                 const SizedBox(height: 10),
-                Text(price, style: NexifyTypography.titleMedium.copyWith(color: NexifyColors.brandPrimary)),
+                Text(
+                  listing.price == null
+                      ? 'Price negotiable'
+                      : 'KSh ${listing.price}${listing.priceUnit ?? ''}',
+                  style: NeuralBizTypography.titleMedium.copyWith(
+                    color: NeuralBizColors.brandPrimary,
+                  ),
+                ),
               ],
             ),
           ),

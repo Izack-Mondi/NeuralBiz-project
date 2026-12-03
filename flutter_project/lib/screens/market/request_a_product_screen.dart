@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../models/sale_request.dart';
+import '../../data/api_client.dart';
 import '../../widgets/media_picker.dart';
 
 class RequestAProductScreen extends StatefulWidget {
@@ -18,7 +19,8 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _availabilityController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _customCategoryController = TextEditingController();
+  final TextEditingController _customCategoryController =
+      TextEditingController();
 
   String _selectedCategory = 'Farm Produce';
   bool _showCustomCategory = false;
@@ -55,52 +57,32 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final title = _titleController.text.trim();
-      final price = _budgetController.text.trim();
-      final location = _locationController.text.trim();
-      final quantity = _quantityController.text.trim();
-      final availability = _availabilityController.text.trim();
-      final description = _descriptionController.text.trim();
-      final selectedCategory = _selectedCategory == 'Other'
-          ? (_customCategoryController.text.trim().isNotEmpty
-              ? _customCategoryController.text.trim()
-              : 'Other')
-          : _selectedCategory;
-
-      final request = SaleRequest(
-        id: 'sale_request_${DateTime.now().millisecondsSinceEpoch}',
-        title: title,
-        category: selectedCategory,
-        quantity: quantity.isEmpty ? 'Flexible' : quantity,
-        budget: price.isEmpty ? 'Price flexible' : 'KSh $price',
-        location: location.isEmpty ? 'Kenya' : location,
-        neededBy: availability.isEmpty ? 'Flexible' : availability,
-        description: description.isEmpty
-            ? 'Buyer is looking for this item and is ready to purchase when the right offer is available.'
-            : description,
-        requesterName: 'You',
-        requesterId: 'current_user',
-        status: SaleRequestStatus.open,
-        urgency: SaleRequestUrgency.standard,
-        imagePath: _referenceImagePath,
-        notes: null,
-        createdAt: DateTime.now(),
-        connectionCount: 3,
+      final api = context.read<ApiClient>();
+      await api.createMarketPost(
+        type: 'SALE_REQUEST',
+        title: _titleController.text.trim(),
+        description: _descriptionController.text.trim(),
+        sector: 'AGRICULTURE',
+        category: _selectedCategory,
+        county: _locationController.text.trim().isEmpty
+            ? 'Kenya'
+            : _locationController.text.trim(),
+        price: double.tryParse(_budgetController.text.trim()),
       );
-
-      if (!mounted) {
-        return;
-      }
-
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Sale request posted successfully.'),
           backgroundColor: Color(0xFF22C55E),
-          behavior: SnackBarBehavior.floating,
         ),
       );
-
-      Navigator.pop(context, request);
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not publish request: $error')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -117,10 +99,14 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 21),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 21,
+          ),
         ),
         title: const Text(
-          'Make a Sale Request',
+          'Make a Buy Request',
           style: TextStyle(
             color: Colors.white,
             fontSize: 20,
@@ -191,7 +177,8 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                     controller: _customCategoryController,
                     hintText: 'e.g. Greenhouse equipment',
                     icon: Icons.edit_outlined,
-                    validator: (value) => _selectedCategory == 'Other' &&
+                    validator: (value) =>
+                        _selectedCategory == 'Other' &&
                             (value == null || value.trim().isEmpty)
                         ? 'Please enter a custom category.'
                         : null,
@@ -260,14 +247,20 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                     fillColor: const Color(0xFF0A0F1C),
                     hintText: 'Describe quality, quantity, preferred packaging or any special requirements.',
                     hintStyle: const TextStyle(color: Color(0xFF6B7280)),
-                    prefixIcon: const Icon(Icons.description_outlined, color: Color(0xFF8B95A5)),
+                    prefixIcon: const Icon(
+                      Icons.description_outlined,
+                      color: Color(0xFF8B95A5),
+                    ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide: const BorderSide(color: Color(0xFF182131)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Color(0xFF22C55E), width: 1.3),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF22C55E),
+                        width: 1.3,
+                      ),
                     ),
                     contentPadding: const EdgeInsets.all(16),
                   ),
@@ -279,8 +272,12 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                   child: ElevatedButton(
                     onPressed: _isSubmitting ? null : _submitRequest,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _isSubmitting ? const Color(0xFF1D2A24) : const Color(0xFF22C55E),
-                      foregroundColor: _isSubmitting ? Colors.white38 : Colors.black,
+                      backgroundColor: _isSubmitting
+                          ? const Color(0xFF1D2A24)
+                          : const Color(0xFF22C55E),
+                      foregroundColor: _isSubmitting
+                          ? Colors.white38
+                          : Colors.black,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -292,7 +289,9 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           )
                         : const Text(
@@ -348,7 +347,9 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
-                _referenceImagePath == null ? Icons.add_photo_alternate_outlined : Icons.image_outlined,
+                _referenceImagePath == null
+                    ? Icons.add_photo_alternate_outlined
+                    : Icons.image_outlined,
                 color: const Color(0xFF22C55E),
                 size: 26,
               ),
@@ -359,7 +360,9 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _referenceImagePath == null ? 'Add reference photo (optional)' : 'Reference photo selected',
+                    _referenceImagePath == null
+                        ? 'Add reference photo (optional)'
+                        : 'Reference photo selected',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -371,10 +374,7 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
                     _referenceImagePath == null
                         ? 'Include an image of the product or item you need.'
                         : 'Tap to replace the selected image.',
-                    style: const TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
-                    ),
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
                   ),
                 ],
               ),
@@ -426,7 +426,10 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: Color(0xFFEF4444)),
         ),
-        contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: 16,
+          horizontal: 14,
+        ),
       ),
     );
   }
@@ -451,10 +454,10 @@ class _RequestAProductScreenState extends State<RequestAProductScreen> {
           icon: const Icon(Icons.arrow_drop_down, color: Colors.white70),
           style: const TextStyle(color: Colors.white, fontSize: 14),
           items: items
-              .map((item) => DropdownMenuItem<String>(
-                    value: item,
-                    child: Text(item),
-                  ))
+              .map(
+                (item) =>
+                    DropdownMenuItem<String>(value: item, child: Text(item)),
+              )
               .toList(),
           onChanged: onChanged,
         ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
 import '../../data/api_client.dart';
 import 'lazy_video_player.dart';
 
@@ -11,6 +13,7 @@ class ServiceFeedCard extends StatelessWidget {
   final VoidCallback? onSave;
   final VoidCallback? onViewService;
   final VoidCallback? onContactProvider;
+  final bool isActive;
 
   const ServiceFeedCard({
     super.key,
@@ -21,6 +24,7 @@ class ServiceFeedCard extends StatelessWidget {
     this.onSave,
     this.onViewService,
     this.onContactProvider,
+    this.isActive = true,
   });
 
   @override
@@ -30,15 +34,13 @@ class ServiceFeedCard extends StatelessWidget {
 
     return Card(
       color: const Color(0xFF0A0F1C),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(),
-          _buildVideo(),
+          _buildVideo(context),
           _buildServiceInfo(),
           _buildPrimaryActions(),
           _buildSecondaryActions(),
@@ -105,8 +107,6 @@ class ServiceFeedCard extends StatelessWidget {
               ],
             ),
           ),
-          _buildRatingBadge(),
-          const SizedBox(width: 8),
           IconButton(
             icon: const Icon(Icons.more_horiz, color: Colors.white),
             onPressed: () {},
@@ -116,45 +116,23 @@ class ServiceFeedCard extends StatelessWidget {
     );
   }
 
-  Widget _buildRatingBadge() {
-    final service = post.service!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFA500).withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.star,
-            color: Color(0xFFFFA500),
-            size: 14,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            service.rating.toStringAsFixed(1),
-            style: const TextStyle(
-              color: Color(0xFFFFA500),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVideo() {
+  Widget _buildVideo(BuildContext context) {
     if (post.mediaUrl == null && post.mediaType == 'TEXT') {
       return const SizedBox.shrink();
     }
 
     if (post.mediaType == 'VIDEO') {
       return LazyVideoPlayer(
-        videoUrl: post.mediaUrl!,
-        thumbnailUrl: post.thumbnailUrl,
+        videoUrl: post.mediaUrl,
+        postId: post.id,
+        apiClient: context.read<ApiClient>(),
+        previewUrl:
+            post.media?['hlsUrl'] as String? ??
+            post.media?['previewUrl'] as String?,
+        thumbnailUrl:
+            post.media?['thumbnailUrl'] as String? ?? post.thumbnailUrl,
+        isActive: isActive,
+        startOnTap: true,
       );
     }
 
@@ -162,18 +140,20 @@ class ServiceFeedCard extends StatelessWidget {
   }
 
   Widget _buildImage() {
+    final imageUrl =
+        post.media?['thumbnailUrl'] as String? ??
+        post.thumbnailUrl ??
+        (post.mediaType == 'IMAGE' ? post.mediaUrl : null);
     return Container(
-      height: 300,
-      margin: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
         color: const Color(0xFF111214),
         borderRadius: BorderRadius.circular(12),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: post.thumbnailUrl != null || post.mediaUrl != null
+        child: imageUrl != null
             ? Image.network(
-                post.thumbnailUrl ?? post.mediaUrl!,
+                imageUrl,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) {
                   return const Center(
@@ -300,10 +280,7 @@ class ServiceFeedCard extends StatelessWidget {
               ),
               child: const Text(
                 'View Service',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -322,10 +299,7 @@ class ServiceFeedCard extends StatelessWidget {
               ),
               child: const Text(
                 'Contact Provider',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -381,10 +355,7 @@ class ServiceFeedCard extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               _formatCount(count),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: Colors.white, fontSize: 13),
             ),
           ],
         ],

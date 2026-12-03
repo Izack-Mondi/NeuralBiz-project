@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/nexify_colors.dart';
-import '../../core/theme/nexify_radius.dart';
-import '../../core/theme/nexify_typography.dart';
-import 'nexify_card.dart';
+import '../../core/theme/neuralbiz_colors.dart';
+import '../../core/theme/neuralbiz_radius.dart';
+import '../../core/theme/neuralbiz_typography.dart';
+import 'neuralbiz_card.dart';
 
 class ServiceCard extends StatelessWidget {
   const ServiceCard({
@@ -25,37 +25,37 @@ class ServiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NexifyCard(
+    return NeuralBizCard(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(NexifyRadius.lg),
+      borderRadius: BorderRadius.circular(NeuralBizRadius.lg),
       child: Row(
         children: [
           Container(
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: NexifyColors.backgroundElevated,
-              borderRadius: BorderRadius.circular(NexifyRadius.md),
+              color: NeuralBizColors.backgroundElevated,
+              borderRadius: BorderRadius.circular(NeuralBizRadius.md),
             ),
-            child: Icon(icon ?? Icons.handyman_outlined, color: NexifyColors.brandPrimary),
+            child: Icon(icon ?? Icons.handyman_outlined, color: NeuralBizColors.brandPrimary),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: NexifyTypography.titleMedium.copyWith(color: NexifyColors.textPrimary)),
+                Text(title, style: NeuralBizTypography.titleMedium.copyWith(color: NeuralBizColors.textPrimary)),
                 const SizedBox(height: 4),
-                Text(provider, style: NexifyTypography.bodySmall.copyWith(color: NexifyColors.textSecondary)),
+                Text(provider, style: NeuralBizTypography.bodySmall.copyWith(color: NeuralBizColors.textSecondary)),
                 if (description != null && description!.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(description!, style: NexifyTypography.bodySmall.copyWith(color: NexifyColors.textSecondary)),
+                  Text(description!, style: NeuralBizTypography.bodySmall.copyWith(color: NeuralBizColors.textSecondary)),
                 ],
               ],
             ),
           ),
           const SizedBox(width: 12),
-          Text(price, style: NexifyTypography.labelLarge.copyWith(color: NexifyColors.brandPrimary)),
+          Text(price, style: NeuralBizTypography.labelLarge.copyWith(color: NeuralBizColors.brandPrimary)),
         ],
       ),
     );

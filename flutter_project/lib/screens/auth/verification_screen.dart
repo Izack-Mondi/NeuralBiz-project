@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/api_client.dart';
 import '../../data/auth_controller.dart';
-import '../../widgets/nexify_transitions.dart';
+import '../../widgets/neuralbiz_transitions.dart';
 import 'create_password_screen.dart';
 
 class VerificationScreen extends StatefulWidget {
@@ -107,7 +107,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
     setState(() => _isSubmitting = false);
     Navigator.push(
       context,
-      NexifyTransitions.fadeSlide(CreatePasswordScreen(userId: widget.userId)),
+      NeuralBizTransitions.fadeSlide(CreatePasswordScreen(userId: widget.userId)),
     );
   }
 

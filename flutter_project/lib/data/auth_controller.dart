@@ -54,7 +54,11 @@ class AuthController extends ChangeNotifier {
     await _apiClient.verifyRegistration(userId: userId, code: code);
   }
 
-  Future<void> resendVerificationCode(String userId, String email, String verificationMethod) async {
+  Future<void> resendVerificationCode(
+    String userId,
+    String email,
+    String verificationMethod,
+  ) async {
     await _apiClient.resendVerificationCode(
       userId: userId,
       email: email,
@@ -63,10 +67,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> completePasswordSetup(String userId, String password) async {
-    await _apiClient.completePasswordSetup(
-      userId: userId,
-      password: password,
-    );
+    await _apiClient.completePasswordSetup(userId: userId, password: password);
   }
 
   Future<void> completeProfileAndLogin({
@@ -166,14 +167,6 @@ class AuthController extends ChangeNotifier {
     } finally {
       await _clearSession();
     }
-  }
-
-  PendingSignup _requirePendingSignup() {
-    final pending = _pendingSignup;
-    if (pending == null) {
-      throw const ApiException('No pending registration was found.');
-    }
-    return pending;
   }
 
   Future<void> _applyAuthPayload(AuthPayload payload) async {

@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/api_client.dart';
 import '../../data/auth_controller.dart';
-import '../../widgets/nexify_transitions.dart';
+import '../../widgets/neuralbiz_transitions.dart';
 import 'verification_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -21,6 +23,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final FocusNode _phoneFocusNode = FocusNode();
 
   bool _isSubmitting = false;
+  bool _isWakingServer = false;
+  Timer? _slowRequestTimer;
   String _verificationMethod = 'EMAIL';
 
   bool get _isFormValid {
@@ -49,6 +53,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _phoneController.dispose();
     _emailFocusNode.dispose();
     _phoneFocusNode.dispose();
+    _slowRequestTimer?.cancel();
     super.dispose();
   }
 
@@ -69,6 +74,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     setState(() => _isSubmitting = true);
+    _slowRequestTimer?.cancel();
+    _slowRequestTimer = Timer(const Duration(seconds: 8), () {
+      if (mounted && _isSubmitting) {
+        setState(() => _isWakingServer = true);
+      }
+    });
     try {
       await context.read<AuthController>().register(
         name: _nameController.text.trim(),
@@ -78,18 +89,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
     } on ApiException catch (error) {
       if (mounted) {
-        setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
       }
       return;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Registration failed: $error')));
+      }
+      return;
+    } finally {
+      _slowRequestTimer?.cancel();
+      _slowRequestTimer = null;
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _isWakingServer = false;
+        });
+      }
     }
 
     if (!mounted) {
       return;
     }
-
-    setState(() => _isSubmitting = false);
 
     final authController = context.read<AuthController>();
     final pendingSignup = authController.pendingSignup;
@@ -102,7 +126,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     Navigator.push(
       context,
-      NexifyTransitions.fadeSlide(
+      NeuralBizTransitions.fadeSlide(
         VerificationScreen(
           destination: pendingSignup.email,
           userId: pendingSignup.userId,
@@ -145,7 +169,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Join Nexify and connect with markets, people and opportunities around the world.',
+                  'Join NeuralBiz and connect with markets, people and opportunities around the world.',
                   style: TextStyle(
                     fontSize: 15,
                     height: 1.5,
@@ -292,43 +316,39 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: RadioListTile<String>(
-                        title: const Text(
-                          'Email',
-                          style: TextStyle(color: Colors.white, fontSize: 14),
+                RadioGroup<String>(
+                  groupValue: _verificationMethod,
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _verificationMethod = value);
+                    }
+                  },
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: RadioListTile<String>(
+                          title: const Text(
+                            'Email',
+                            style: TextStyle(color: Colors.white, fontSize: 14),
+                          ),
+                          value: 'EMAIL',
+                          activeColor: const Color(0xFF22C55E),
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        value: 'EMAIL',
-                        groupValue: _verificationMethod,
-                        onChanged: (value) {
-                          setState(() {
-                            _verificationMethod = value!;
-                          });
-                        },
-                        activeColor: const Color(0xFF22C55E),
-                        contentPadding: EdgeInsets.zero,
                       ),
-                    ),
-                    Expanded(
-                      child: RadioListTile<String>(
-                        title: const Text(
-                          'Phone',
-                          style: TextStyle(color: Colors.white, fontSize: 14),
+                      Expanded(
+                        child: RadioListTile<String>(
+                          title: const Text(
+                            'Phone',
+                            style: TextStyle(color: Colors.white, fontSize: 14),
+                          ),
+                          value: 'PHONE',
+                          activeColor: const Color(0xFF22C55E),
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        value: 'PHONE',
-                        groupValue: _verificationMethod,
-                        onChanged: (value) {
-                          setState(() {
-                            _verificationMethod = value!;
-                          });
-                        },
-                        activeColor: const Color(0xFF22C55E),
-                        contentPadding: EdgeInsets.zero,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 32),
                 SizedBox(
@@ -347,15 +367,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ),
                     child: _isSubmitting
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Colors.white,
+                        ? Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (_isWakingServer)
+                                const Text(
+                                  'Waking up the server, this may take a moment...',
+                                  style: TextStyle(fontSize: 10),
+                                ),
+                            ],
                           )
                         : const Text(
                             'Continue',

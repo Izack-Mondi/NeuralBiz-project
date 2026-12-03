@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../models/listing.dart';
 import '../../models/sale_request.dart';
-import '../../widgets/nexify_transitions.dart';
+import '../../widgets/neuralbiz_transitions.dart';
 import 'offer_service_screen.dart';
 import 'post_product_screen.dart';
 import 'request_a_product_screen.dart';
@@ -31,23 +32,27 @@ class CreateListingScreen extends StatelessWidget {
         title: 'Post a Product',
         description: 'Sell agricultural or business products.',
         onTap: () {
-          Navigator.push(
+          Navigator.push<Listing>(
             context,
-            NexifyTransitions.fadeSlide(
+            NeuralBizTransitions.fadeSlide(
               const PostProductScreen(),
               horizontal: true,
             ),
-          );
+          ).then((value) {
+            if (value != null && context.mounted) {
+              Navigator.of(context).pop(value);
+            }
+          });
         },
       ),
       _ListingOptionData(
         icon: Icons.assignment_outlined,
-        title: 'Make a Sale Request',
+        title: 'Make a Buy Request',
         description: 'Tell nearby sellers what you need to buy.',
         onTap: () {
           Navigator.push(
             context,
-            NexifyTransitions.fadeSlide(
+            NeuralBizTransitions.fadeSlide(
               const RequestAProductScreen(),
               horizontal: true,
             ),
@@ -66,13 +71,17 @@ class CreateListingScreen extends StatelessWidget {
         title: 'Offer a Service',
         description: 'Offer your skills or professional services.',
         onTap: () {
-          Navigator.push(
+          Navigator.push<Listing>(
             context,
-            NexifyTransitions.fadeSlide(
+            NeuralBizTransitions.fadeSlide(
               const OfferServiceScreen(),
               horizontal: true,
             ),
           ).then((value) {
+            if (value is Listing && context.mounted) {
+              Navigator.of(context).pop(value);
+              return;
+            }
             if (value is Map<String, dynamic> && context.mounted) {
               Navigator.of(context).pop(value);
             }
@@ -109,12 +118,7 @@ class CreateListingScreen extends StatelessWidget {
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            15,
-            20,
-            40,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 15, 20, 40),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -134,7 +138,7 @@ class CreateListingScreen extends StatelessWidget {
               const SizedBox(height: 7),
 
               const Text(
-                'Choose what you want to offer or request on Nexify.',
+                'Choose what you want to offer or request on NeuralBiz.',
                 style: TextStyle(
                   color: Colors.white54,
                   fontSize: 13,
@@ -165,27 +169,23 @@ class CreateListingScreen extends StatelessWidget {
               // ==================================================
               // INFORMATION CARD
               // ==================================================
-
               Container(
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(
                   color: const Color(0xFF07150D),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: const Color(0xFF22C55E)
-                        .withValues(alpha: 0.15),
+                    color: const Color(0xFF22C55E).withValues(alpha: 0.15),
                   ),
                 ),
                 child: Row(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
                       width: 45,
                       height: 45,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF22C55E)
-                            .withValues(alpha: 0.12),
+                        color: const Color(0xFF22C55E).withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -199,8 +199,7 @@ class CreateListingScreen extends StatelessWidget {
 
                     const Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Build trust with complete listings',
@@ -254,9 +253,7 @@ class CreateListingScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xFF0A0F1C),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.07),
-          ),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
         ),
         child: Row(
           children: [
@@ -267,19 +264,14 @@ class CreateListingScreen extends StatelessWidget {
                 color: const Color(0xFF16351F),
                 borderRadius: BorderRadius.circular(15),
               ),
-              child: Icon(
-                icon,
-                color: const Color(0xFF22C55E),
-                size: 28,
-              ),
+              child: Icon(icon, color: const Color(0xFF22C55E), size: 28),
             ),
 
             const SizedBox(width: 14),
 
             Expanded(
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
@@ -306,15 +298,10 @@ class CreateListingScreen extends StatelessWidget {
 
             const SizedBox(width: 8),
 
-            const Icon(
-              Icons.chevron_right,
-              color: Colors.white54,
-              size: 23,
-            ),
+            const Icon(Icons.chevron_right, color: Colors.white54, size: 23),
           ],
         ),
       ),
     );
   }
-
 }
